@@ -67,6 +67,39 @@ button.xr:not(:disabled):hover { background: #ff7a1f; }
 #info-text a { color: #ff9a4d; word-break: break-all; }
 #info-close { position: absolute; top: 6px; right: 6px; padding: 2px 9px; }
 
+/* ---- phone modes ---- */
+video#cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+#phonebar {
+  position: fixed; bottom: 66px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 8px; z-index: 5; flex-wrap: nowrap;
+}
+#phonebar button { background: rgba(255, 102, 0, 0.9); border-color: #f60; font-weight: 600; white-space: nowrap; padding: 9px 11px; }
+body.has-phonebar #xr-note { bottom: 112px; }
+body.phone-mode #toolbar, body.phone-mode #phonebar, body.phone-mode #title,
+body.phone-mode #help, body.phone-mode #xr-note, body.phone-mode #tour { display: none !important; }
+#phone-ui { position: fixed; inset: 0; pointer-events: none; z-index: 25; }
+#phone-exit { position: absolute; top: 12px; right: 12px; pointer-events: auto; }
+#phone-hint {
+  position: absolute; top: 12px; left: 12px; right: 100px; font-size: 13px; line-height: 1.35;
+  padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.55);
+}
+#phone-hint:empty { display: none; }
+#phone-controls {
+  position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 8px; pointer-events: auto;
+}
+#phone-controls button { padding: 12px 16px; font-size: 16px; white-space: nowrap; }
+#phone-controls button[data-pc="walk"].active { background: #f60; }
+.gaze {
+  position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5); display: none; transition: transform .1s;
+}
+#gaze-l { left: 25%; } #gaze-r { left: 75%; }
+body.cardboard .gaze { display: block; }
+body.cardboard #phone-hint { right: auto; max-width: 45%; }
+body.cardboard #phone-exit { top: 8px; right: 8px; padding: 4px 10px; font-size: 12px; opacity: .7; }
+.gaze.dwell { background: #f60; transform: scale(2); }
+
 #ar-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
 #ar-hint {
   position: absolute; top: 24px; left: 50%; transform: translateX(-50%); width: 88%;

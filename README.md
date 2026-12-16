@@ -26,7 +26,14 @@ It's plain HTML, CSS and JavaScript with no build step.
 - On Quest: the trigger places it, right stick left/right rotates, right stick up/down resizes.
 - In AR the far background of the capture is cropped away, so only the room is shown.
 
-**iPhone / iPad:** Safari doesn't support WebXR, so the AR and VR buttons stay disabled. The desktop-style viewer still works.
+**iPhone / iPad (and any phone): the orange buttons**
+
+Safari on iPhone has no WebXR, so these modes use only the camera and motion sensors. Safari asks to allow motion (and the camera for Camera AR) the first time.
+- **📷 Camera AR**: the back camera with the lab floating in front as a dollhouse. Move the phone to look around it, pinch to resize, drag to spin it, ⌖ to put it back in front of you. It isn't anchored to the real floor: if you walk, it moves with you.
+- **🧭 Look around**: stand inside the lab at eye height and turn the phone to look around. Tap a label (or use ‹ ›) to jump to that stop, and hold ▲ to walk.
+- **🥽 Cardboard**: side-by-side stereo for a phone VR headset. Turn the phone sideways. Look at a label for 2 s to jump there, and touch the screen to walk.
+
+On a PC, add `?phonemodes` to the URL to try these with the mouse.
 
 ## Run it on your PC
 

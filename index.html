@@ -10,6 +10,7 @@
   </script>
 </head>
 <body>
+  <video id="cam" playsinline muted autoplay hidden></video>
   <canvas id="app"></canvas>
 
   <!-- Loading -->
@@ -45,6 +46,28 @@
     <button id="btn-reset" title="Reset view">⟲ Reset</button>
     <button id="btn-vr" class="xr" disabled title="Checking VR support…">VR</button>
     <button id="btn-ar" class="xr" disabled title="Checking AR support…">AR</button>
+  </div>
+  <!-- Phone modes: work on iPhone (no WebXR needed) and Android -->
+  <div id="phonebar" hidden>
+    <button data-mode="camera">📷 Camera AR</button>
+    <button data-mode="look">🧭 Look around</button>
+    <button data-mode="cardboard">🥽 Cardboard</button>
+  </div>
+
+  <!-- UI shown while a phone mode is running -->
+  <div id="phone-ui" hidden>
+    <button id="phone-exit">✕ Exit</button>
+    <div id="phone-hint"></div>
+    <div id="phone-controls">
+      <button data-pc="prev" data-for="look">‹</button>
+      <button data-pc="walk" data-for="look">▲ Hold to walk</button>
+      <button data-pc="next" data-for="look">›</button>
+      <button data-pc="smaller" data-for="camera">−</button>
+      <button data-pc="bigger" data-for="camera">+</button>
+      <button data-pc="recenter" data-for="camera look">⌖ Recenter</button>
+    </div>
+    <div class="gaze" id="gaze-l"></div>
+    <div class="gaze" id="gaze-r"></div>
   </div>
   <div id="xr-note"></div>
   <div id="help">Drag: look around · Right-drag / Shift-drag: pan · Scroll / pinch: zoom · WASD: move · Click a label to visit it</div>

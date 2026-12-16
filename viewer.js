@@ -152,6 +152,7 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey });
   dragMoved = 0;
+  if (phone.mode === 'cardboard') phone.walking = true;   // touching the screen (Cardboard button) = walk
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -164,7 +165,16 @@ canvas.addEventListener('pointermove', (e) => {
   dragMoved += Math.abs(dx) + Math.abs(dy);
   p.x = e.clientX; p.y = e.clientY;
 
-  if (pointers.size === 2) {
+  if (phone.mode) {
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchDist > 0 && d > 0) phonePointerMove(0, 0, pinchDist / d);
+      pinchDist = d;
+    } else {
+      phonePointerMove(dx, dy, 0);
+    }
+  } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
     if (pinchDist > 0) zoomOrbit(pinchDist / d);
@@ -179,9 +189,15 @@ canvas.addEventListener('pointermove', (e) => {
 const endPointer = (e) => {
   const p = pointers.get(e.pointerId);
   pointers.delete(e.pointerId);
+  if (phone.mode === 'cardboard') phone.walking = pointers.size > 0;
   if (p && dragMoved < 6 && e.type === 'pointerup' && !app.xr.active) {
-    const hit = pickLabelFromScreen(e.clientX, e.clientY);
-    if (hit) goToStop(hit.index);
+    if (phone.mode === 'look') {
+      const hit = pickLabelFromScreen(e.clientX, e.clientY);
+      if (hit) phoneGoTo(hit);
+    } else if (!phone.mode) {
+      const hit = pickLabelFromScreen(e.clientX, e.clientY);
+      if (hit) goToStop(hit.index);
+    }
   }
   if (pointers.size < 2) pinchDist = 0;
 };
@@ -189,6 +205,8 @@ canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (phone.mode === 'camera') { ar.scale = pc.math.clamp(ar.scale * Math.exp(-e.deltaY * 0.001), 0.01, 0.3); applyArScale(); return; }
+  if (phone.mode) return;
   zoomOrbit(Math.exp(e.deltaY * 0.001));
 }, { passive: false });
 
@@ -295,12 +313,14 @@ const tmpV = new pc.Vec3();
 function updateLabels() {
   const camPos = camera.getPosition();
   const parentScale = content.getLocalScale().x;
+  const miniature = parentScale < 0.5;              // dollhouse (AR / Camera AR): smaller labels
+  const sizeK = miniature ? 0.07 : 0.16;
   for (const s of stops) {
     const e = s.entity;
     const wp = e.getPosition();
     const dist = tmpV.sub2(camPos, wp).length();
     // constant on-screen size, clamped
-    const w = pc.math.clamp(dist * 0.16, 0.03, 1.6);
+    const w = pc.math.clamp(dist * sizeK, 0.02, 1.6);
     s.worldWidth = w;
     e.lookAt(camPos);
     e.rotateLocal(-90, 0, 0);   // plane faces +Y; turn it so its front faces the camera
@@ -546,6 +566,299 @@ ui.arOverlay.addEventListener('click', (e) => {
 });
 
 // ---------------------------------------------------------------------------
+// Phone modes (no WebXR needed, so they work on iPhone):
+//   camera    – back camera behind a floating dollhouse, phone motion looks around it
+//   look      – stand inside the lab, turn the phone to look around
+//   cardboard – look mode rendered side-by-side for a phone headset
+// ---------------------------------------------------------------------------
+const phone = {
+  mode: null,
+  gyro: null,            // latest { alpha, beta, gamma } in degrees, null if no sensor data
+  yawOffset: 0,          // turns the sensor's compass heading into our scene heading
+  dragYaw: 0, dragPitch: 0,
+  stream: null,
+  walking: false,
+  needsSetup: false, setupAt: 0,
+  gaze: { stop: null, t: 0 },
+  stereo: null
+};
+const EYE_HEIGHT = 1.6;   // metres above the lab floor in Look around / Cardboard
+const camQuat = new pc.Quat();
+const tmpQ = new pc.Quat();
+
+window.addEventListener('deviceorientation', (e) => {
+  if (e.alpha === null && e.beta === null) return;
+  phone.gyro = { alpha: e.alpha || 0, beta: e.beta || 0, gamma: e.gamma || 0 };
+});
+
+// Device orientation (alpha/beta/gamma) → camera rotation. Same maths as three.js DeviceOrientationControls.
+function gyroQuat(out) {
+  const d = pc.math.DEG_TO_RAD;
+  const x = phone.gyro.beta * d, y = phone.gyro.alpha * d, z = -phone.gyro.gamma * d;
+  const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2);
+  const s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
+  out.set(                       // Euler 'YXZ'
+    s1 * c2 * c3 + c1 * s2 * s3,
+    c1 * s2 * c3 - s1 * c2 * s3,
+    c1 * c2 * s3 - s1 * s2 * c3,
+    c1 * c2 * c3 + s1 * s2 * s3
+  );
+  out.mul(tmpQ.set(-Math.SQRT1_2, 0, 0, Math.SQRT1_2));             // camera looks out of the back of the phone
+  const screenAngle = (screen.orientation?.angle ?? window.orientation ?? 0) * d;
+  out.mul(tmpQ.set(0, 0, Math.sin(-screenAngle / 2), Math.cos(-screenAngle / 2)));  // portrait / landscape
+  return out;
+}
+
+function deviceQuat(out) {
+  if (phone.gyro) {
+    gyroQuat(tmpQ2);
+    out.setFromAxisAngle(pc.Vec3.UP, phone.yawOffset + phone.dragYaw).mul(tmpQ2);
+  } else {
+    // no motion sensor (e.g. desktop): drag to look
+    out.setFromEulerAngles(0, phone.yawOffset + phone.dragYaw, 0).mul(tmpQ.setFromEulerAngles(phone.dragPitch, 0, 0));
+  }
+  return out;
+}
+const tmpQ2 = new pc.Quat();
+
+function yawOf(q) {
+  const f = q.transformVector(new pc.Vec3(0, 0, -1));
+  return Math.atan2(-f.x, -f.z) * pc.math.RAD_TO_DEG;
+}
+
+// turn the view so the camera looks towards a world point (horizontal only)
+function phoneFace(point) {
+  deviceQuat(camQuat);
+  const eye = rig.getPosition();
+  const want = Math.atan2(-(point.x - eye.x), -(point.z - eye.z)) * pc.math.RAD_TO_DEG;
+  phone.yawOffset += want - yawOf(camQuat);
+}
+
+function phoneGoTo(stop) {
+  const from = stop.cameraPos || new pc.Vec3().add2(stop.position, new pc.Vec3(0.8, 0, 0.8));
+  rig.setPosition(from.x, CONFIG.floorY + EYE_HEIGHT, from.z);   // stand on the floor, not where the tour camera floats
+  phoneFace(stop.position);
+  activeStop = stop.index;
+  phone.hintTimer && clearTimeout(phone.hintTimer);
+  setPhoneHint(`${stop.index + 1}. ${stop.title}`);
+  phone.hintTimer = setTimeout(() => setPhoneHint(defaultHint()), 3500);
+}
+
+const phoneUi = {
+  root: $('phone-ui'), hint: $('phone-hint'), video: $('cam'),
+  gazeL: $('gaze-l'), gazeR: $('gaze-r')
+};
+const setPhoneHint = (t) => { phoneUi.hint.textContent = t; };
+function defaultHint() {
+  const note = phone.note ? phone.note + ' ' : '';
+  const motion = phone.gyro ? 'Turn your phone to look around.' : 'Drag to look around.';
+  switch (phone.mode) {
+    case 'camera': return note + (phone.gyro ? 'Move your phone to look around the lab. ' : '') + 'Pinch to resize, drag to spin it.';
+    case 'look': return `${motion} Tap a label to go there.`;
+    case 'cardboard': return 'Turn the phone sideways and put it in the headset. Look at a label for 2 s to go there · touch the screen to walk.';
+  }
+  return '';
+}
+
+async function requestMotion() {
+  // iOS 13+ needs an explicit permission, asked from a tap
+  const D = window.DeviceOrientationEvent;
+  if (D && typeof D.requestPermission === 'function') {
+    try { await D.requestPermission(); } catch (e) { console.warn('Motion permission', e); }
+  }
+}
+
+function makeStereo() {
+  const eyes = [];
+  for (const [i, side] of [[0, -1], [1, 1]]) {
+    const e = new pc.Entity(i ? 'eye-right' : 'eye-left');
+    e.addComponent('camera', {
+      clearColor: BG, fov: 80, nearClip: 0.02, farClip: 200,
+      toneMapping: pc.TONEMAP_LINEAR, gammaCorrection: pc.GAMMA_SRGB,
+      rect: new pc.Vec4(i * 0.5, 0, 0.5, 1)
+    });
+    e.setLocalPosition(side * 0.032, 0, 0);   // half of a typical 64 mm eye distance
+    camera.addChild(e);
+    eyes.push(e);
+  }
+  return eyes;
+}
+
+async function enterPhoneMode(mode) {
+  const motion = requestMotion();   // must start inside the tap handler on iOS
+  if (mode === 'camera') {
+    try {
+      phone.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      phoneUi.video.srcObject = phone.stream;
+      phoneUi.video.hidden = false;
+      await phoneUi.video.play().catch(() => {});
+    } catch (e) {
+      alertPhone('Camera not available (' + (e.name || e) + '). Showing the lab without the camera.');
+    }
+  }
+  await motion;
+
+  phone.mode = mode;
+  phone.dragYaw = 0; phone.dragPitch = 0; phone.yawOffset = 0; phone.walking = false;
+  document.body.classList.add('phone-mode');
+  document.body.classList.toggle('cardboard', mode === 'cardboard');
+  ui.info.hidden = true;
+  phoneUi.root.hidden = false;
+  for (const b of phoneUi.root.querySelectorAll('[data-for]')) b.hidden = !b.dataset.for.split(' ').includes(mode);
+  rig.setEulerAngles(0, 0, 0);
+  camera.setLocalPosition(0, 0, 0);
+
+  if (mode === 'camera') {
+    camera.camera.clearColor = CLEAR;
+    rig.setPosition(0, 0, 0);
+    holder.setLocalPosition(-ar.centre.x, -CONFIG.floorY, -ar.centre.z);
+    ar.scale = 0.04;
+    ar.lifeSize = false;
+    applyArScale();
+    setClip(true);
+  } else {
+    content.setPosition(0, 0, 0); content.setEulerAngles(0, 0, 0); content.setLocalScale(1, 1, 1);
+    holder.setLocalPosition(0, 0, 0);
+    rig.setPosition(startPose.pos.x, CONFIG.floorY + EYE_HEIGHT, startPose.pos.z);
+  }
+  if (mode === 'cardboard') {
+    phone.stereo = makeStereo();
+    camera.camera.enabled = false;
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    screen.orientation?.lock?.('landscape').catch(() => {});
+  }
+  // wait briefly for the first sensor reading before placing things in front of the user
+  phone.needsSetup = true;
+  phone.setupAt = performance.now() + 400;
+  setPhoneHint(defaultHint());
+}
+
+function finishPhoneSetup() {
+  phone.needsSetup = false;
+  if (phone.mode === 'camera') {
+    phone.yawOffset = 0;
+    if (!phone.gyro) phone.dragPitch = -25;   // no sensor: look down at the table-top model
+    placeDollhouseInFront();
+  } else {
+    phoneFace(startPose.look);
+  }
+  setPhoneHint(defaultHint());
+}
+
+function placeDollhouseInFront() {
+  deviceQuat(camQuat);
+  const f = camQuat.transformVector(new pc.Vec3(0, 0, -1)); f.y = 0;
+  if (f.lengthSq() < 1e-4) f.set(0, 0, -1);
+  f.normalize();
+  content.setPosition(f.x * 0.75, -0.35, f.z * 0.75);
+  content.setEulerAngles(0, Math.atan2(-f.x, -f.z) * pc.math.RAD_TO_DEG + 180, 0);
+}
+
+function exitPhoneMode() {
+  if (!phone.mode) return;
+  if (phone.stream) { phone.stream.getTracks().forEach((t) => t.stop()); phone.stream = null; }
+  phoneUi.video.hidden = true;
+  phoneUi.video.srcObject = null;
+  if (phone.stereo) { phone.stereo.forEach((e) => e.destroy()); phone.stereo = null; }
+  camera.camera.enabled = true;
+  camera.camera.clearColor = BG;
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  screen.orientation?.unlock?.();
+  setClip(false);
+  rig.setPosition(0, 0, 0); rig.setEulerAngles(0, 0, 0);
+  content.setPosition(0, 0, 0); content.setEulerAngles(0, 0, 0); content.setLocalScale(1, 1, 1);
+  holder.setLocalPosition(0, 0, 0);
+  phone.mode = null;
+  phone.note = '';
+  phone.walking = false;
+  phoneUi.root.hidden = true;
+  document.body.classList.remove('phone-mode', 'cardboard');
+  setOrbitFromPose(camera.getPosition(), orbit.target, true);
+  if (orbit.home) setOrbitFromPose(orbit.home.pos, orbit.home.target, false);
+}
+
+function alertPhone(msg) { phone.note = msg; console.warn(msg); }
+
+function updatePhone(dt) {
+  if (phone.needsSetup && (phone.gyro || performance.now() > phone.setupAt)) finishPhoneSetup();
+  camera.setLocalRotation(deviceQuat(camQuat));
+
+  // walking (look: hold button · cardboard: touch the screen)
+  if (phone.walking && phone.mode !== 'camera') {
+    const f = camera.forward.clone(); f.y = 0;
+    if (f.lengthSq() > 1e-4) {
+      f.normalize().mulScalar(1.2 * dt);
+      rig.setPosition(rig.getPosition().add(f));
+    }
+  }
+
+  // cardboard: look at a label for 2 seconds to jump there
+  if (phone.mode === 'cardboard') {
+    let hit = pickLabel(new pc.Ray(camera.getPosition(), camera.forward.clone()));
+    if (hit && hit.index === activeStop) hit = null;   // already there
+    if (hit && hit === phone.gaze.stop) {
+      phone.gaze.t += dt;
+      if (phone.gaze.t > 2) { phoneGoTo(hit); phone.gaze.t = -1; }
+    } else {
+      phone.gaze.stop = hit; phone.gaze.t = 0;
+    }
+    const dwell = !!hit && phone.gaze.t > 0.2;
+    phoneUi.gazeL.classList.toggle('dwell', dwell);
+    phoneUi.gazeR.classList.toggle('dwell', dwell);
+  }
+}
+
+// touch / mouse while in a phone mode
+function phonePointerMove(dx, dy, pinchFactor) {
+  if (phone.mode === 'camera') {
+    if (pinchFactor) { ar.scale = pc.math.clamp(ar.scale / pinchFactor, 0.01, 0.3); applyArScale(); }
+    else content.rotate(0, dx * 0.4, 0);
+  } else if (phone.mode === 'look') {
+    phone.dragYaw += dx * 0.2;
+    if (!phone.gyro) phone.dragPitch = pc.math.clamp(phone.dragPitch + dy * 0.2, -85, 85);
+  } else if (phone.mode === 'cardboard' && !phone.gyro) {
+    phone.dragYaw += dx * 0.2;
+    phone.dragPitch = pc.math.clamp(phone.dragPitch + dy * 0.2, -85, 85);
+  }
+}
+
+// Mode buttons. Shown on touch devices; add ?phonemodes to the URL to see them on a PC.
+const phonebar = $('phonebar');
+const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+if (isTouch || params.has('phonemodes')) {
+  phonebar.hidden = false;
+  document.body.classList.add('has-phonebar');
+}
+phonebar.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-mode]');
+  if (b && !app.xr.active) enterPhoneMode(b.dataset.mode);
+});
+$('phone-exit').addEventListener('click', exitPhoneMode);
+const pcControls = $('phone-controls');
+pcControls.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-pc]');
+  if (!b) return;
+  switch (b.dataset.pc) {
+    case 'prev': if (stops.length) phoneGoTo(stops[((activeStop < 0 ? 0 : activeStop) - 1 + stops.length) % stops.length]); break;
+    case 'next': if (stops.length) phoneGoTo(stops[(activeStop + 1) % stops.length]); break;
+    case 'smaller': ar.scale = Math.max(0.01, ar.scale / 1.3); applyArScale(); break;
+    case 'bigger': ar.scale = Math.min(0.3, ar.scale * 1.3); applyArScale(); break;
+    case 'recenter':
+      if (phone.mode === 'camera') placeDollhouseInFront();
+      else if (activeStop >= 0) phoneFace(stops[activeStop].position);
+      else phoneFace(startPose.look);
+      break;
+  }
+});
+const walkBtn = pcControls.querySelector('[data-pc="walk"]');
+const walk = (on) => (e) => { e.preventDefault(); phone.walking = on; walkBtn.classList.toggle('active', on); };
+walkBtn.addEventListener('pointerdown', walk(true));
+walkBtn.addEventListener('pointerup', walk(false));
+walkBtn.addEventListener('pointerleave', walk(false));
+walkBtn.addEventListener('pointercancel', walk(false));
+walkBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------------------------------------------------------------------------
 // XR session start / end
 // ---------------------------------------------------------------------------
 function enterXR(type) {
@@ -633,6 +946,7 @@ function refreshXRButtons() {
   ui.vr.title = vr ? 'Enter VR' : 'VR needs a WebXR headset (e.g. Meta Quest browser)';
   ui.ar.title = arOk ? 'Enter AR' : 'AR needs Android Chrome or a Quest 3 / 3S';
   if (!secure) ui.xrNote.textContent = 'AR/VR needs HTTPS (or localhost). Host this page on an https:// site to use it on a headset or phone.';
+  else if (!vr && !arOk && !phonebar.hidden) ui.xrNote.textContent = 'iPhone: use the orange buttons below. Meta Quest / Android: the VR and AR buttons light up there.';
   else if (!vr && !arOk) ui.xrNote.textContent = 'Open this page on a Meta Quest (VR + AR) or Android phone in Chrome (AR) to enable the VR / AR buttons.';
   else ui.xrNote.textContent = '';
 }
@@ -736,7 +1050,9 @@ async function main() {
 }
 
 app.on('update', (dt) => {
-  if (!app.xr.active) {
+  if (phone.mode) {
+    updatePhone(dt);
+  } else if (!app.xr.active) {
     updateKeys(dt);
     updateOrbit(dt);
   } else if (app.xr.type === pc.XRTYPE_VR) {
