@@ -13,6 +13,7 @@ button {
 }
 button:hover:not(:disabled) { background: rgba(60, 60, 80, 0.9); }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
+button[hidden] { display: none !important; }
 button.xr:not(:disabled) { background: #f60; border-color: #f60; font-weight: 700; }
 button.xr:not(:disabled):hover { background: #ff7a1f; }
 

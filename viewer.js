@@ -941,14 +941,15 @@ function refreshXRButtons() {
   const secure = window.isSecureContext;
   const vr = app.xr.supported && app.xr.isAvailable(pc.XRTYPE_VR);
   const arOk = app.xr.supported && app.xr.isAvailable(pc.XRTYPE_AR);
-  ui.vr.disabled = !vr;
-  ui.ar.disabled = !arOk;
-  ui.vr.title = vr ? 'Enter VR' : 'VR needs a WebXR headset (e.g. Meta Quest browser)';
-  ui.ar.title = arOk ? 'Enter AR' : 'AR needs Android Chrome or a Quest 3 / 3S';
-  if (!secure) ui.xrNote.textContent = 'AR/VR needs HTTPS (or localhost). Host this page on an https:// site to use it on a headset or phone.';
-  else if (!vr && !arOk && !phonebar.hidden) ui.xrNote.textContent = 'iPhone: use the orange buttons below. Meta Quest / Android: the VR and AR buttons light up there.';
-  else if (!vr && !arOk) ui.xrNote.textContent = 'Open this page on a Meta Quest (VR + AR) or Android phone in Chrome (AR) to enable the VR / AR buttons.';
-  else ui.xrNote.textContent = '';
+  // Only show what this device can actually use.
+  ui.vr.disabled = !vr; ui.vr.hidden = !vr;
+  ui.ar.disabled = !arOk; ui.ar.hidden = !arOk;
+  ui.vr.title = 'Enter VR';
+  ui.ar.title = 'Enter AR';
+  // Real WebXR beats the phone fallbacks: drop Camera AR where WebXR AR works, Cardboard where WebXR VR works.
+  phonebar.querySelector('[data-mode="camera"]').hidden = arOk;
+  phonebar.querySelector('[data-mode="cardboard"]').hidden = vr;
+  ui.xrNote.textContent = secure ? '' : 'AR/VR needs HTTPS (or localhost).';
 }
 app.xr.on('available', refreshXRButtons);
 refreshXRButtons();
