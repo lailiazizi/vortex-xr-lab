@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Vortex XR Lab – Gaussian Splat Viewer</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.4/build/playcanvas.mjs" } }
+  </script>
+</head>
+<body>
+  <canvas id="app"></canvas>
+
+  <!-- Loading -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <div id="loading-text">Loading splat…</div>
+  </div>
+
+  <!-- Title -->
+  <header id="title">
+    <h1>Vortex XR Lab</h1>
+    <p>Gaussian Splat · drag to look around</p>
+  </header>
+
+  <!-- Hotspot info card -->
+  <div id="info" hidden>
+    <button id="info-close" aria-label="Close">×</button>
+    <h2 id="info-title"></h2>
+    <div id="info-text"></div>
+  </div>
+
+  <!-- Tour list -->
+  <nav id="tour" hidden>
+    <h3>Tour</h3>
+    <ol id="tour-list"></ol>
+  </nav>
+
+  <!-- Bottom toolbar -->
+  <div id="toolbar">
+    <button id="btn-tour" title="Show tour stops">☰ Tour</button>
+    <button id="btn-prev" title="Previous stop">‹</button>
+    <button id="btn-next" title="Next stop">›</button>
+    <button id="btn-reset" title="Reset view">⟲ Reset</button>
+    <button id="btn-vr" class="xr" disabled title="Checking VR support…">VR</button>
+    <button id="btn-ar" class="xr" disabled title="Checking AR support…">AR</button>
+  </div>
+  <div id="xr-note"></div>
+  <div id="help">Drag: look around · Right-drag / Shift-drag: pan · Scroll / pinch: zoom · WASD: move · Click a label to visit it</div>
+
+  <!-- AR DOM overlay (shown on phones in AR) -->
+  <div id="ar-overlay" hidden>
+    <div id="ar-hint">Move your phone slowly to find the floor, then tap to place the lab</div>
+    <div id="ar-controls">
+      <button data-ar="smaller">−</button>
+      <button data-ar="bigger">+</button>
+      <button data-ar="rotate">⟳</button>
+      <button data-ar="lifesize">Life size</button>
+      <button data-ar="exit">Exit AR</button>
+    </div>
+  </div>
+
+  <script type="module" src="viewer.js"></script>
+</body>
+</html>

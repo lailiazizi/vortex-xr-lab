@@ -1,0 +1,79 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #000;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+canvas#app { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+button {
+  font: inherit; color: #fff; background: rgba(30, 30, 40, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px;
+  padding: 9px 14px; cursor: pointer; backdrop-filter: blur(8px);
+}
+button:hover:not(:disabled) { background: rgba(60, 60, 80, 0.9); }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+button.xr:not(:disabled) { background: #f60; border-color: #f60; font-weight: 700; }
+button.xr:not(:disabled):hover { background: #ff7a1f; }
+
+#loading {
+  position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px;
+  align-items: center; justify-content: center; background: #000; z-index: 20;
+  transition: opacity .5s;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+.spinner {
+  width: 42px; height: 42px; border-radius: 50%;
+  border: 4px solid rgba(255,255,255,.15); border-top-color: #f60;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#title { position: fixed; top: 14px; left: 16px; pointer-events: none; text-shadow: 0 1px 4px #000; }
+#title h1 { margin: 0; font-size: 20px; }
+#title p { margin: 2px 0 0; font-size: 12px; opacity: .7; }
+
+#toolbar {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; z-index: 5;
+}
+#xr-note {
+  position: fixed; bottom: 66px; left: 50%; transform: translateX(-50%);
+  font-size: 12px; opacity: .65; text-align: center; pointer-events: none; width: 90%;
+}
+#help {
+  position: fixed; top: 14px; right: 16px; max-width: 320px; font-size: 11px;
+  opacity: .55; text-align: right; pointer-events: none;
+}
+@media (max-width: 700px) { #help { display: none; } }
+
+#tour {
+  position: fixed; top: 70px; left: 16px; width: 270px; max-height: calc(100% - 160px);
+  overflow: auto; background: rgba(20, 20, 30, 0.85); border-radius: 12px;
+  padding: 10px 12px; backdrop-filter: blur(8px); z-index: 6;
+}
+#tour h3 { margin: 4px 0 8px; font-size: 14px; }
+#tour ol { margin: 0; padding-left: 22px; }
+#tour li { padding: 6px 4px; font-size: 13px; cursor: pointer; border-radius: 6px; }
+#tour li:hover, #tour li.active { background: rgba(255, 102, 0, 0.35); }
+
+#info {
+  position: fixed; right: 16px; bottom: 80px; width: 320px; max-width: calc(100% - 32px);
+  background: rgba(20, 20, 30, 0.9); border-radius: 12px; padding: 14px 16px;
+  backdrop-filter: blur(8px); z-index: 6; user-select: text; -webkit-user-select: text;
+}
+#info h2 { margin: 0 24px 6px 0; font-size: 16px; }
+#info-text { font-size: 13px; line-height: 1.45; white-space: pre-wrap; opacity: .85; }
+#info-text a { color: #ff9a4d; word-break: break-all; }
+#info-close { position: absolute; top: 6px; right: 6px; padding: 2px 9px; }
+
+#ar-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+#ar-hint {
+  position: absolute; top: 24px; left: 50%; transform: translateX(-50%); width: 88%;
+  text-align: center; padding: 10px; border-radius: 10px; background: rgba(0,0,0,.55); font-size: 14px;
+}
+#ar-controls {
+  position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 8px; pointer-events: auto;
+}
+#ar-controls button { padding: 12px 16px; font-size: 16px; }

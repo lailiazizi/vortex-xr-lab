@@ -1,0 +1,72 @@
+# Vortex XR Lab – Gaussian Splat Viewer (Desktop · VR · AR)
+
+A self-hosted WebXR viewer for the SuperSplat scene `31605f89`, built on the PlayCanvas engine.
+It's plain HTML, CSS and JavaScript with no build step.
+
+| File | What it is |
+|---|---|
+| `index.html` | Page + UI |
+| `style.css` | Styling |
+| `viewer.js` | Everything else: loading, camera, tour, VR, AR |
+
+## Modes
+
+**Desktop / phone (no headset)**
+- Drag to look around. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. WASD/QE to move (Shift for faster).
+- **Tour** lists the 12 hotspots from your SuperSplat scene. Use ‹ › to step through them, or click a floating label.
+
+**VR (Meta Quest Browser, any WebXR headset)**
+- You start standing on the lab floor at real-world scale.
+- Left stick: walk. Right stick left/right: snap turn 30°. Right stick up/down: raise or lower yourself if the floor feels wrong.
+- Point at a label and pull the trigger to teleport to that stop. Grip goes to the next stop.
+
+**AR (Android Chrome with ARCore; Meta Quest 3 / 3S passthrough)**
+- Move the phone to find the floor or a table, then tap. The lab appears as a 1:20 dollhouse with the ceiling cut away so you can look inside.
+- Phone buttons: − / + to resize, ⟳ to rotate, **Life size** to switch to 1:1 and walk inside it, **Exit AR**.
+- On Quest: the trigger places it, right stick left/right rotates, right stick up/down resizes.
+- In AR the far background of the capture is cropped away, so only the room is shown.
+
+**iPhone / iPad:** Safari doesn't support WebXR, so the AR and VR buttons stay disabled. The desktop-style viewer still works.
+
+## Run it on your PC
+
+```powershell
+python -m http.server 8765
+```
+Open http://localhost:8765. The AR and VR buttons are greyed out on a PC with no headset connected. That's expected.
+
+## Use it on a headset or phone (needs HTTPS)
+
+WebXR only works on `https://` pages or on `localhost`. Pick one of these:
+
+1. **Host it (recommended).** Upload the folder to any static HTTPS host, for example GitHub Pages, Netlify Drop or Cloudflare Pages, and open that URL on the Quest or phone.
+2. **Quest over USB, no hosting.** Enable developer mode on the Quest, plug it in, then run:
+   ```powershell
+   adb reverse tcp:8765 tcp:8765
+   ```
+   and open `http://localhost:8765` in the Quest Browser.
+3. **Android phone over USB.** Same `adb reverse` command, then open `http://localhost:8765` in Chrome on the phone.
+
+## Where the splat comes from
+
+The `splat/` folder holds a copy of the SuperSplat scene `31605f89` (about 16 MB): `meta.json`, the 7 `.webp`
+data images, and `settings.json` with the start camera and the hotspots. They were downloaded from SuperSplat's CDN,
+so the viewer doesn't depend on superspl.at.
+
+**To update the scan or the hotspots**, edit the scene in SuperSplat, publish it, and replace the files in `splat/`.
+You can also export a `.sog` / `.ply` from the SuperSplat Editor and open it with:
+
+```
+index.html?splat=splat/lab.sog
+```
+
+## URL options
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `splat` | `splat/meta.json` | Splat to load (`.sog`, SOG `meta.json`, or `.ply`) |
+| `settings` | `splat/settings.json` | Start camera and hotspots. Leave empty to turn off. |
+| `floor` | `-1.68` | Height of the lab floor. Measured from the splat, and used to stand you on it in VR and place it in AR. |
+| `arscale` | `0.05` | Dollhouse size in AR (1:20) |
+| `ceiling` | `3.0` | In AR, hide everything higher than this many metres above the floor |
+| `flip` | `1` | Rotates the Y-down 3DGS capture upright, as SuperSplat does. Set `0` for splats already exported upright. |
