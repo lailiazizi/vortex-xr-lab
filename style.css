@@ -91,15 +91,6 @@ body.phone-mode #help, body.phone-mode #xr-note, body.phone-mode #tour { display
 }
 #phone-controls button { padding: 12px 16px; font-size: 16px; white-space: nowrap; }
 #phone-controls button[data-pc="walk"].active { background: #f60; }
-.gaze {
-  position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
-  background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5); display: none; transition: transform .1s;
-}
-#gaze-l { left: 25%; } #gaze-r { left: 75%; }
-body.cardboard .gaze { display: block; }
-body.cardboard #phone-hint { right: auto; max-width: 45%; }
-body.cardboard #phone-exit { top: 8px; right: 8px; padding: 4px 10px; font-size: 12px; opacity: .7; }
-.gaze.dwell { background: #f60; transform: scale(2); }
 
 #ar-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
 #ar-hint {
