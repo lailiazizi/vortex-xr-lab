@@ -939,7 +939,8 @@ $('info-close').addEventListener('click', () => { ui.info.hidden = true; });
 // Auto walkthrough: visits every tour stop in turn, pausing at each one.
 // PC: toolbar button · iPhone Look around: ▶ Auto · Quest VR: left grip (or start it before entering VR)
 // ---------------------------------------------------------------------------
-const WALK_SECONDS = 8;
+// seconds at each stop; change it with ?walk=20 in the URL
+const WALK_SECONDS = Math.max(3, parseFloat(params.get('walk')) || 15);
 const walkthrough = { on: false, t: 0 };
 const walkBtns = [$('btn-walk'), pcControls.querySelector('[data-pc="auto"]')];
 

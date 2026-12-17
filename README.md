@@ -14,14 +14,14 @@ It's plain HTML, CSS and JavaScript with no build step.
 **Desktop / phone (no headset)**
 - Drag to look around. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. WASD/QE to move (Shift for faster).
 - **Tour** lists the 12 hotspots from your SuperSplat scene. Use ‹ › to step through them, or click a floating label.
-- **▶ Walkthrough** visits every stop automatically, 8 seconds each. Press **⏸ Stop**, or drag the view, to stop it.
+- **▶ Walkthrough** visits every stop automatically, 15 seconds each. Press **⏸ Stop**, or drag the view, to stop it.
 
 **VR (Meta Quest Browser, any WebXR headset)**
 - Open the link in the Quest Browser and press the big **🥽 Enter VR** or **📱 Enter AR** button in the middle of the page. (VR uses WebXR, the current version of WebVR.) Add `?quest` to the URL to preview the Quest layout on a PC.
 - You start standing on the lab floor at real-world scale.
 - Left stick: walk. Right stick left/right: snap turn 30°. Right stick up/down: raise or lower yourself if the floor feels wrong.
 - Point at a label and pull the trigger to teleport to that stop. Right grip goes to the next stop.
-- Left grip starts or stops the auto walkthrough (a new stop every 8 seconds). If the walkthrough is already running when you press Enter VR, it carries on in VR.
+- Left grip starts or stops the auto walkthrough (a new stop every 15 seconds). If the walkthrough is already running when you press Enter VR, it carries on in VR.
 
 **AR (Android Chrome with ARCore; Meta Quest 3 / 3S passthrough)**
 - Move the phone to find the floor or a table, then tap. The lab appears as a 1:20 dollhouse with the ceiling cut away so you can look inside.
@@ -78,4 +78,5 @@ index.html?splat=splat/lab.sog
 | `floor` | `-1.68` | Height of the lab floor. Measured from the splat, and used to stand you on it in VR and place it in AR. |
 | `arscale` | `0.05` | Dollhouse size in AR (1:20) |
 | `ceiling` | `3.0` | In AR, hide everything higher than this many metres above the floor |
+| `walk` | `15` | Seconds the auto walkthrough stays at each stop (minimum 3) |
 | `flip` | `1` | Rotates the Y-down 3DGS capture upright, as SuperSplat does. Set `0` for splats already exported upright. |
