@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Make door tracking target</title>
+  <style>
+    body { font: 15px system-ui, sans-serif; background: #111; color: #eee; padding: 24px; }
+    img { max-height: 320px; border: 1px solid #444; }
+    #log { white-space: pre-wrap; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h2>Door tracking target</h2>
+  <p>Turns <code>door/door-art.webp</code> into <code>door/targets.mind</code>, the file the phone uses to recognise the door.
+     Run it again whenever the door artwork changes.</p>
+  <img id="art" src="../door/door-art.webp" alt="door artwork">
+  <p><button id="go">Build target</button></p>
+  <div id="log"></div>
+  <script type="module">
+    const { Compiler } = await import('https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js');
+    const log = (t) => { document.getElementById('log').textContent += t + '\n'; };
+    async function build() {
+      // a fresh image at full size (the one on the page is scaled down for display)
+      const img = new Image();
+      await new Promise((r, e) => { img.onload = r; img.onerror = e; img.src = '../door/door-art.webp'; });
+      log(`artwork: ${img.width} × ${img.height} px`);
+      const compiler = new Compiler();
+      let last = -10;
+      await compiler.compileImageTargets([img], (p) => { if (p - last >= 10) { last = p; log(`compiling… ${p.toFixed(0)}%`); } });
+      const data = await compiler.exportData();
+      log(`done: ${data.byteLength} bytes`);
+      // local dev server (door-tools) accepts PUT; anywhere else, download the file
+      const r = await fetch('../door/targets.mind', { method: 'PUT', body: data }).catch(() => null);
+      if (r && r.ok) { log('saved to door/targets.mind'); }
+      else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([data]));
+        a.download = 'targets.mind';
+        a.click();
+        log('downloaded targets.mind – put it in the door/ folder');
+      }
+      window.targetDone = data.byteLength;
+    }
+    document.getElementById('go').addEventListener('click', build);
+    window.buildTarget = build;
+  </script>
+</body>
+</html>

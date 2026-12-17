@@ -92,6 +92,15 @@ video#cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: co
 #phonebar[hidden], #phone-ui[hidden] { display: none; }
 #phonebar button { background: rgba(255, 102, 0, 0.9); border-color: #f60; font-weight: 600; white-space: nowrap; padding: 9px 11px; }
 body.has-phonebar #xr-note { bottom: 112px; }
+/* door portal link: phones only, under the title */
+#door-link {
+  display: none; position: fixed; top: 62px; left: 16px; z-index: 5;
+  padding: 7px 12px; border-radius: 10px; background: rgba(255, 102, 0, .9);
+  color: #fff; font-weight: 600; font-size: 14px; text-decoration: none; line-height: 1.2;
+}
+#door-link span { display: block; font-size: 11px; font-weight: 400; opacity: .85; }
+body.has-phonebar #door-link { display: block; }
+body.phone-mode #door-link { display: none; }
 body.phone-mode #toolbar, body.phone-mode #phonebar, body.phone-mode #title,
 body.phone-mode #help, body.phone-mode #xr-note, body.phone-mode #tour { display: none !important; }
 #phone-ui { position: fixed; inset: 0; pointer-events: none; z-index: 25; }

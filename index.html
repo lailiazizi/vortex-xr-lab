@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Vortex XR Lab – Gaussian Splat Viewer</title>
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
   <script type="importmap">
     { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.4/build/playcanvas.mjs" } }
   </script>
@@ -53,6 +53,8 @@
     <button data-mode="camera">📷 Camera AR</button>
     <button data-mode="look">🧭 Look around</button>
   </div>
+  <!-- Door portal: at the lab door, look through it into the scan (phones) -->
+  <a id="door-link" href="door.html">🚪 Door portal<span>at the lab door</span></a>
 
   <!-- UI shown while a phone mode is running -->
   <div id="phone-ui" hidden>
@@ -92,6 +94,6 @@
     </div>
   </div>
 
-  <script type="module" src="viewer.js?v=10"></script>
+  <script type="module" src="viewer.js?v=11"></script>
 </body>
 </html>

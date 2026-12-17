@@ -37,6 +37,14 @@ Safari on iPhone has no WebXR, so these modes use only the camera and motion sen
 
 On a PC, add `?phonemodes` to the URL to try these with the mouse.
 
+**🚪 Door portal (`door.html`, any phone, made for iPhone)**
+
+Stand in the corridor 2–3 m from the lab door (EG.10) and point the phone at it. The phone recognises the door artwork and shows the lab scan *through* the real door, lined up with the real room behind it.
+- Image tracking: [MindAR](https://github.com/hiukim/mind-ar-js) (open source, runs in iPhone Safari, no app). The target is built from `door/door-art.webp` into `door/targets.mind` with `tools/make-target.html`; rebuild it if the artwork changes.
+- The door's position inside the scan (under the KELUAR sign) is set in `door.js` (`doorCentre`, `doorRight`).
+- URL options: `arth` = printed height of the artwork in metres (default `2.05`), `fov` = camera field of view across the long side of the image (default `67`, iPhone main camera), `dx` / `dy` / `dz` = nudge the scan right / up / towards you in metres if it doesn't line up.
+- To test on a PC without a camera: `door.html?test=path/to/a-photo-of-the-door.jpg`.
+
 ## Run it on your PC
 
 ```powershell
