@@ -37,6 +37,11 @@ button.xr:not(:disabled):hover { background: #ff7a1f; }
 #toolbar {
   position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
   display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; z-index: 5;
+  width: max-content; max-width: 96vw;
+}
+@media (max-width: 480px) {
+  #toolbar { gap: 5px; }
+  #toolbar button { padding: 8px 9px; font-size: 14px; }
 }
 #quest-vr {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 6;
@@ -100,8 +105,10 @@ body.phone-mode #help, body.phone-mode #xr-note, body.phone-mode #tour { display
   position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
   display: flex; gap: 8px; pointer-events: auto;
 }
-#phone-controls button { padding: 12px 16px; font-size: 16px; white-space: nowrap; }
-#phone-controls button[data-pc="walk"].active { background: #f60; }
+#phone-controls button { padding: 12px 12px; font-size: 15px; white-space: nowrap; }
+#phone-controls button[data-pc="walk"].active,
+#phone-controls button[data-pc="auto"].active,
+#btn-walk.active { background: #f60; border-color: #f60; }
 
 #ar-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
 #ar-hint {

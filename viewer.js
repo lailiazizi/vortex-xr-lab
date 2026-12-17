@@ -662,6 +662,7 @@ async function requestMotion() {
 }
 
 async function enterPhoneMode(mode) {
+  setWalkthrough(false);
   const motion = requestMotion();   // must start inside the tap handler on iOS
   if (mode === 'camera') {
     try {
@@ -726,6 +727,7 @@ function placeDollhouseInFront() {
 
 function exitPhoneMode() {
   if (!phone.mode) return;
+  setWalkthrough(false);
   if (phone.stream) { phone.stream.getTracks().forEach((t) => t.stop()); phone.stream = null; }
   phoneUi.video.hidden = true;
   phoneUi.video.srcObject = null;
@@ -791,6 +793,7 @@ pcControls.addEventListener('click', (e) => {
   switch (b.dataset.pc) {
     case 'prev': if (stops.length) phoneGoTo(stops[((activeStop < 0 ? 0 : activeStop) - 1 + stops.length) % stops.length]); break;
     case 'next': if (stops.length) phoneGoTo(stops[(activeStop + 1) % stops.length]); break;
+    case 'auto': setWalkthrough(!walkthrough.on); break;
     case 'smaller': ar.scale = Math.max(0.01, ar.scale / 1.3); applyArScale(); break;
     case 'bigger': ar.scale = Math.min(0.3, ar.scale * 1.3); applyArScale(); break;
     case 'recenter':
@@ -842,6 +845,7 @@ app.xr.on('start', () => {
     };
     app.on('update', place);
   } else {
+    setWalkthrough(false);
     camera.camera.clearColor = CLEAR;
     rig.setPosition(0, 0, 0);
     rig.setEulerAngles(0, 0, 0);
@@ -881,9 +885,11 @@ app.xr.input.on('select', (src) => {
   }
 });
 
-// squeeze (grip) in VR = next tour stop
-app.xr.input.on('squeeze', () => {
-  if (app.xr.type === pc.XRTYPE_VR) goToStop(activeStop + 1);
+// grip in VR: right = next tour stop, left = start / stop the auto walkthrough
+app.xr.input.on('squeeze', (src) => {
+  if (app.xr.type !== pc.XRTYPE_VR) return;
+  if (src.handedness === 'left') setWalkthrough(!walkthrough.on);
+  else { goToStop(activeStop + 1); walkthrough.t = 0; }
 });
 
 // Quest: big Enter VR button in the middle of the page
@@ -928,6 +934,41 @@ $('btn-reset').addEventListener('click', () => {
   if (orbit.home) setOrbitFromPose(orbit.home.pos, orbit.home.target, false);
 });
 $('info-close').addEventListener('click', () => { ui.info.hidden = true; });
+
+// ---------------------------------------------------------------------------
+// Auto walkthrough: visits every tour stop in turn, pausing at each one.
+// PC: toolbar button · iPhone Look around: ▶ Auto · Quest VR: left grip (or start it before entering VR)
+// ---------------------------------------------------------------------------
+const WALK_SECONDS = 8;
+const walkthrough = { on: false, t: 0 };
+const walkBtns = [$('btn-walk'), pcControls.querySelector('[data-pc="auto"]')];
+
+function walkNext() {
+  if (!stops.length) return;
+  if (phone.mode === 'look') phoneGoTo(stops[(activeStop + 1) % stops.length]);
+  else if (!phone.mode) goToStop(activeStop + 1);
+  walkthrough.t = 0;
+}
+function setWalkthrough(on) {
+  walkthrough.on = on && stops.length > 0;
+  walkthrough.t = 0;
+  for (const b of walkBtns) {
+    b.classList.toggle('active', walkthrough.on);
+    b.textContent = walkthrough.on ? '⏸ Stop' : (b.id ? '▶ Walkthrough' : '▶ Auto');
+  }
+  if (walkthrough.on) walkNext();
+}
+function updateWalkthrough(dt) {
+  if (!walkthrough.on) return;
+  if (app.xr.active && app.xr.type !== pc.XRTYPE_VR) return;   // not in AR
+  walkthrough.t += dt;
+  if (walkthrough.t >= WALK_SECONDS) walkNext();
+}
+$('btn-walk').addEventListener('click', () => setWalkthrough(!walkthrough.on));
+// on PC, grabbing the view yourself stops the walkthrough
+canvas.addEventListener('pointerdown', () => { if (!phone.mode && !app.xr.active && walkthrough.on) setWalkthrough(false); });
+// moving between stops yourself restarts the pause timer
+for (const id of ['btn-next', 'btn-prev']) $(id).addEventListener('click', () => { walkthrough.t = 0; });
 
 // ---------------------------------------------------------------------------
 // Load settings + splat
@@ -1022,6 +1063,7 @@ app.on('update', (dt) => {
   } else {
     updateAR(dt);
   }
+  updateWalkthrough(dt);
   updateClip();
   updateLabels();
 });

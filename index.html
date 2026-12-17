@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Vortex XR Lab – Gaussian Splat Viewer</title>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
   <script type="importmap">
     { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.4/build/playcanvas.mjs" } }
   </script>
@@ -43,6 +43,7 @@
     <button id="btn-tour" title="Show tour stops">☰ Tour</button>
     <button id="btn-prev" title="Previous stop">‹</button>
     <button id="btn-next" title="Next stop">›</button>
+    <button id="btn-walk" title="Visit every stop automatically">▶ Walkthrough</button>
     <button id="btn-reset" title="Reset view">⟲ Reset</button>
     <button id="btn-vr" class="xr" disabled title="Checking VR support…">VR</button>
     <button id="btn-ar" class="xr" disabled title="Checking AR support…">AR</button>
@@ -59,8 +60,9 @@
     <div id="phone-hint"></div>
     <div id="phone-controls">
       <button data-pc="prev" data-for="look">‹</button>
-      <button data-pc="walk" data-for="look">▲ Hold to walk</button>
+      <button data-pc="walk" data-for="look">▲ Walk</button>
       <button data-pc="next" data-for="look">›</button>
+      <button data-pc="auto" data-for="look">▶ Auto</button>
       <button data-pc="smaller" data-for="camera">−</button>
       <button data-pc="bigger" data-for="camera">+</button>
       <button data-pc="recenter" data-for="camera look">⌖ Recenter</button>
@@ -72,7 +74,7 @@
       <button id="quest-vr-btn" disabled>🥽 Enter VR</button>
       <button id="quest-ar-btn" disabled>📱 Enter AR</button>
     </div>
-    <p><b>VR:</b> stand inside the lab. Left stick: walk · Right stick: turn · Trigger on a label: go there · Grip: next stop</p>
+    <p><b>VR:</b> stand inside the lab. Left stick: walk · Right stick: turn · Trigger on a label: go there · Right grip: next stop · Left grip: auto walkthrough</p>
     <p><b>AR:</b> see the lab as a model in your real room. Trigger: place it · Right stick: rotate and resize</p>
   </div>
   <div id="xr-note"></div>
@@ -90,6 +92,6 @@
     </div>
   </div>
 
-  <script type="module" src="viewer.js?v=8"></script>
+  <script type="module" src="viewer.js?v=9"></script>
 </body>
 </html>

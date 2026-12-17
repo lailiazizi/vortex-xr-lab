@@ -14,12 +14,14 @@ It's plain HTML, CSS and JavaScript with no build step.
 **Desktop / phone (no headset)**
 - Drag to look around. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. WASD/QE to move (Shift for faster).
 - **Tour** lists the 12 hotspots from your SuperSplat scene. Use ‹ › to step through them, or click a floating label.
+- **▶ Walkthrough** visits every stop automatically, 8 seconds each. Press **⏸ Stop**, or drag the view, to stop it.
 
 **VR (Meta Quest Browser, any WebXR headset)**
 - Open the link in the Quest Browser and press the big **🥽 Enter VR** or **📱 Enter AR** button in the middle of the page. (VR uses WebXR, the current version of WebVR.) Add `?quest` to the URL to preview the Quest layout on a PC.
 - You start standing on the lab floor at real-world scale.
 - Left stick: walk. Right stick left/right: snap turn 30°. Right stick up/down: raise or lower yourself if the floor feels wrong.
-- Point at a label and pull the trigger to teleport to that stop. Grip goes to the next stop.
+- Point at a label and pull the trigger to teleport to that stop. Right grip goes to the next stop.
+- Left grip starts or stops the auto walkthrough (a new stop every 8 seconds). If the walkthrough is already running when you press Enter VR, it carries on in VR.
 
 **AR (Android Chrome with ARCore; Meta Quest 3 / 3S passthrough)**
 - Move the phone to find the floor or a table, then tap. The lab appears as a 1:20 dollhouse with the ceiling cut away so you can look inside.
@@ -31,7 +33,7 @@ It's plain HTML, CSS and JavaScript with no build step.
 
 Safari on iPhone has no WebXR, so these modes use only the camera and motion sensors. Safari asks to allow motion (and the camera for Camera AR) the first time.
 - **📷 Camera AR**: the back camera with the lab floating in front as a dollhouse. Move the phone to look around it, pinch to resize, drag to spin it, ⌖ to put it back in front of you. It isn't anchored to the real floor: if you walk, it moves with you.
-- **🧭 Look around**: stand inside the lab at eye height and turn the phone to look around. Tap a label (or use ‹ ›) to jump to that stop, and hold ▲ to walk.
+- **🧭 Look around**: stand inside the lab at eye height and turn the phone to look around. Tap a label (or use ‹ ›) to jump to that stop, and hold ▲ to walk. **▶ Auto** takes you through every stop by itself; you just turn the phone to look around.
 
 On a PC, add `?phonemodes` to the URL to try these with the mouse.
 
