@@ -13,8 +13,13 @@ otherwise downloads them.</p>
 <p id="out">Working…</p>
 <div id="imgs"></div>
 <script>
-const NAME = 'door';
-const SRC = '../door/door-art.webp';
+// ?src=photo&crop=l,t,w,h&door=l,t,w,h (pixels of the source image)
+//   crop = the area to track (made 3:4), door = where the door leaf is in that image.
+// Without them: the whole artwork file, centred crop.
+const q = new URLSearchParams(location.search);
+const NAME = q.get('name') || 'door';
+const SRC = q.get('src') || '../door/door-art.webp';
+const box = (k) => { const v = q.get(k); if (!v) return null; const [left, top, width, height] = v.split(',').map(Number); return { left, top, width, height }; };
 
 function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 const toBlob = (c, q = 0.92) => new Promise((r) => c.toBlob(r, 'image/jpeg', q));
@@ -32,11 +37,26 @@ async function save(name, blob) {
 async function build() {
   const img = new Image();
   await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = SRC; });
-  const W = img.naturalWidth, H = img.naturalHeight;
+  let W = img.naturalWidth, H = img.naturalHeight;
+  let crop = box('crop'), door = box('door') || { left: 0, top: 0, width: W, height: H };
 
-  // the CLI's getDefaultCrop: largest centred 3:4 crop
-  let crop;
-  if (W / 3 > H / 4) {
+  // a small photo is scaled up so the crop meets the 480 × 640 minimum
+  const need = crop ? Math.max(1, 480 / crop.width, 640 / Math.round(crop.width * 4 / 3)) : 1;
+  let source = img;
+  if (need > 1) {
+    const f = Math.ceil(need * 100) / 100;
+    const up = canvasOf(Math.round(W * f), Math.round(H * f));
+    const ug = up.getContext('2d'); ug.imageSmoothingQuality = 'high'; ug.drawImage(img, 0, 0, up.width, up.height);
+    source = up; W = up.width; H = up.height;
+    for (const b of [crop, door]) for (const k of ['left', 'top', 'width', 'height']) b[k] = Math.round(b[k] * f);
+  }
+  if (crop) {
+    // keep the crop's centre and width, make it 3:4
+    const cy = crop.top + crop.height / 2;
+    crop.height = Math.round(crop.width * 4 / 3);
+    crop.top = Math.max(0, Math.min(H - crop.height, Math.round(cy - crop.height / 2)));
+  } else if (W / 3 > H / 4) {
+    // the CLI's getDefaultCrop: largest centred 3:4 crop
     const cw = Math.round(H * 3 / 4);
     crop = { left: Math.round((W - cw) / 2), top: 0, width: cw, height: H };
   } else {
@@ -50,7 +70,7 @@ async function build() {
     const w = Math.round(crop.width * h / crop.height);
     const c = canvasOf(w, h), g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
-    g.drawImage(img, crop.left, crop.top, crop.width, crop.height, 0, 0, w, h);
+    g.drawImage(source, crop.left, crop.top, crop.width, crop.height, 0, 0, w, h);
     if (gray) {
       const d = g.getImageData(0, 0, w, h), p = d.data;
       for (let i = 0; i < p.length; i += 4) {
@@ -61,7 +81,7 @@ async function build() {
     }
     return c;
   };
-  const original = canvasOf(W, H); original.getContext('2d').drawImage(img, 0, 0);
+  const original = canvasOf(W, H); original.getContext('2d').drawImage(source, 0, 0);
   const files = {
     [`${NAME}_original.jpg`]: original,
     [`${NAME}_cropped.jpg`]: draw(crop.height, false),
@@ -73,7 +93,8 @@ async function build() {
     type: 'PLANAR',
     properties: crop,
     imagePath: `door/8w/${NAME}_luminance.jpg`,   // URL, relative to door.html
-    metadata: null,
+    metadata: { door },   // where the door leaf is, in the (scaled) original image's pixels
+
     name: NAME,
     resources: {
       originalImage: `${NAME}_original.jpg`, croppedImage: `${NAME}_cropped.jpg`,
@@ -82,6 +103,10 @@ async function build() {
     created: now, updated: now
   };
   const log = [];
+  if (q.get('src')) {   // a photo: publish only what tracking needs, not the whole photo
+    delete files[`${NAME}_original.jpg`];
+    delete data.resources.originalImage;
+  }
   for (const [name, c] of Object.entries(files)) {
     log.push(name + ': ' + await save(name, await toBlob(c)));
     const i = new Image(); i.src = c.toDataURL('image/jpeg', 0.8); document.getElementById('imgs').appendChild(i);

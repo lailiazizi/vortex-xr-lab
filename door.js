@@ -18,8 +18,8 @@ const FLOOR_Y = -1.68;   // lab floor height in the scan
 const DOOR_Y = -0.54;    // door centre height in the scan
 const CFG = {
   splatUrl: params.get('splat') || 'splat/meta.json',
-  targetUrl: 'door/8w/door.json?v=1',
-  artHeight: num('arth', 2.05),                 // printed height of the whole door artwork, metres
+  targetUrl: 'door/8w/door.json?v=2',
+  doorHeight: num('doorh', 2.1),                // height of the door leaf, metres (as measured in the scan)
   // The door inside the scan (viewer coordinates, measured from the splat): the door under the
   // KELUAR sign, in the long wall that faces the corridor.
   doorCentre: new pc.Vec3(4.01, DOOR_Y, 3.50),
@@ -30,8 +30,41 @@ const CFG = {
   shift: new pc.Vec3(num('dx', 0), num('dy', 0), num('dz', 0)),   // nudge the scan: right / up / towards you
   cut: 0.2,                                     // hide splats this close to the wall (door leaf and wall)
   anchorSmooth: num('smooth', 0.2),             // how quickly a new sighting of the door moves the anchor
-  levelDoor: params.get('level') !== '0'        // keep the door upright (only its turn about the vertical is tracked)
+  levelDoor: params.get('level') !== '0',       // keep the door upright (only its turn about the vertical is tracked)
+  test: params.get('test'),                     // ?test=photo.jpg: PC test, the photo replaces the camera (no world tracking)
+  debug: params.has('debug') || params.has('test')   // show what the tracker is doing
 };
+
+// ---- debug readout ----
+const dbg = { lines: {}, el: null };
+function debug(key, val) {
+  if (!CFG.debug) return;
+  if (!dbg.el) {
+    dbg.el = document.createElement('pre');
+    dbg.el.style.cssText = 'position:fixed;left:6px;top:6px;z-index:20;margin:0;font:11px/1.35 monospace;color:#0f0;background:rgba(0,0,0,.6);padding:4px 6px;pointer-events:none;max-width:95vw;white-space:pre-wrap';
+    document.body.appendChild(dbg.el);
+  }
+  dbg.lines[key] = val;
+  dbg.el.textContent = Object.entries(dbg.lines).map(([k, v]) => `${k}: ${v}`).join('\n');
+}
+
+// PC test: give 8th Wall a still photo as its "camera"
+if (CFG.test) {
+  const gum = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices);
+  const photoStream = (async () => {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = CFG.test; });
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    const draw = () => g.drawImage(img, 0, 0);
+    draw(); setInterval(draw, 50);
+    return c.captureStream(20);
+  })();
+  if (navigator.mediaDevices) {
+    navigator.mediaDevices.getUserMedia = async (cons) => (cons && cons.video ? photoStream : gum(cons));
+  }
+}
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -112,7 +145,8 @@ function loadSplat() {
 const state = {
   target: null,          // the image target data (door/8w/door.json)
   cropMetres: 1,         // real height of the tracked part of the artwork
-  cropCentre: 0,         // its centre's height above the artwork centre, metres
+  cropOffset: new pc.Vec3(),   // its centre relative to the door centre, metres
+  doorAspect: 0.44,      // door leaf width / height
   anchor: null,          // {pos: Vec3, rot: Quat (yaw only), k: metres per world unit}
   seeing: false,         // the door is in view right now
   lastSeen: 0,
@@ -134,8 +168,8 @@ function measureAnchor(d) {
     const n = rot.transformVector(new pc.Vec3(0, 0, 1));
     if (Math.hypot(n.x, n.z) > 0.2) rot = new pc.Quat().setFromEulerAngles(0, Math.atan2(n.x, n.z) * pc.math.RAD_TO_DEG, 0);
   }
-  // move from the tracked part's centre to the artwork's centre (it is centred, so normally 0)
-  pos.sub(rot.transformVector(new pc.Vec3(0, state.cropCentre / k, 0)));
+  // move from the tracked area's centre to the door's centre
+  pos.sub(rot.transformVector(state.cropOffset.clone().mulScalar(1 / k)));
   return { pos, rot, k };
 }
 
@@ -182,8 +216,8 @@ function setClipPath(v) {
 
 // The see-through outline: the door, growing to the whole wall. Rectangle in door-frame metres.
 function holeRect(open) {
-  const dh = CFG.artHeight / 2;
-  const dw = dh * (state.target ? state.target.properties.originalWidth / state.target.properties.originalHeight : 0.45);
+  const dh = CFG.doorHeight / 2;
+  const dw = dh * state.doorAspect;
   const a = Math.min(1, open);
   const door = { l: -dw * a, r: dw * a, b: -dh, t: dh };
   if (!CFG.wallMode || open <= 1) return door;
@@ -280,13 +314,16 @@ function doorModule() {
       const r = processCpuResult.reality;
       if (!r || !r.intrinsics || !r.position || !r.rotation) return;
       state.tracking = r.trackingStatus || state.tracking;
+      debug('tracking', state.tracking + ' ' + (r.trackingReason || '') + ' · frames ' + (++dbg.frames || (dbg.frames = 1)));
       onCamera({ position: r.position, rotation: r.rotation, fovY: 2 * Math.atan(1 / r.intrinsics[5]) * pc.math.RAD_TO_DEG });
     },
     onCameraStatusChange: ({ status }) => {
+      debug('camera', status);
       if (status === 'failed') failStart('The camera is needed to see the door. Allow it in Settings › Safari › Camera and try again.');
     },
     onException: (e) => {
       console.error('8th Wall', e);
+      debug('error', JSON.stringify(e?.message || e));
       try { window.XR8.stop(); } catch (_) { /* already stopped */ }
       if (e?.type === 'permission') {
         failStart(e.permission === 'camera'
@@ -298,9 +335,11 @@ function doorModule() {
       }
     },
     listeners: [
-      { event: 'reality.imagefound', process: ({ detail }) => onImage('found', detail) },
-      { event: 'reality.imageupdated', process: ({ detail }) => onImage('updated', detail) },
-      { event: 'reality.imagelost', process: ({ detail }) => onImage('lost', detail) },
+      { event: 'reality.imageloading', process: ({ detail }) => debug('target', 'loading ' + JSON.stringify(detail?.imageTargets?.map?.((t) => t.name) ?? detail)) },
+      { event: 'reality.imagescanning', process: ({ detail }) => debug('target', 'scanning for ' + JSON.stringify(detail?.imageTargets?.map?.((t) => t.name) ?? detail)) },
+      { event: 'reality.imagefound', process: ({ detail }) => { debug('door', 'FOUND scale ' + (+detail.scale).toFixed(3)); onImage('found', detail); } },
+      { event: 'reality.imageupdated', process: ({ detail }) => { debug('door', 'tracking ' + [detail.position.x, detail.position.y, detail.position.z].map((n) => n.toFixed(2)).join(',')); onImage('updated', detail); } },
+      { event: 'reality.imagelost', process: ({ detail }) => { debug('door', 'lost'); onImage('lost', detail); } },
       { event: 'reality.trackingstatus', process: ({ detail }) => { state.tracking = detail.status; } }
     ]
   };
@@ -330,9 +369,15 @@ const ready = Promise.all([
   fetch(CFG.targetUrl).then((r) => r.json()).then((t) => {
     state.target = t;
     const p = t.properties;
-    const mPerPx = CFG.artHeight / p.originalHeight;
+    // where the door is in the target's source image (a photo of the door, or the artwork itself)
+    const d = t.metadata?.door || { left: 0, top: 0, width: p.originalWidth, height: p.originalHeight };
+    const mPerPx = CFG.doorHeight / d.height;
+    state.doorAspect = d.width / d.height;
     state.cropMetres = p.height * mPerPx;
-    state.cropCentre = (p.originalHeight / 2 - (p.top + p.height / 2)) * mPerPx;   // + = above the artwork centre
+    // tracked area's centre relative to the door centre, metres (x right, y up)
+    state.cropOffset = new pc.Vec3(
+      (p.left + p.width / 2 - (d.left + d.width / 2)) * mPerPx,
+      ((d.top + d.height / 2) - (p.top + p.height / 2)) * mPerPx, 0);
   }),
   xrLoaded
 ]);
@@ -357,7 +402,7 @@ ui.start.addEventListener('click', () => {
   const XR8 = window.XR8;
   try {
     XR8.XrController.configure({
-      disableWorldTracking: false,
+      disableWorldTracking: !!CFG.test,          // a still photo can't be world-tracked
       imageTargetData: [state.target]
     });
     XR8.clearCameraPipelineModules?.();
@@ -366,7 +411,8 @@ ui.start.addEventListener('click', () => {
       XR8.XrController.pipelineModule(),
       doorModule()
     ]);
-    XR8.run({ canvas: ui.xr });
+    debug('engine', 'run');
+    XR8.run(CFG.test ? { canvas: ui.xr, allowedDevices: XR8.XrConfig.device().ANY } : { canvas: ui.xr });
   } catch (e) {
     console.error(e);
     failStart('Could not start AR on this device: ' + (e?.message || e));

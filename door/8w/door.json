@@ -1,23 +1,29 @@
 {
   "type": "PLANAR",
   "properties": {
-    "left": 0,
-    "top": 463,
-    "width": 793,
-    "height": 1057,
+    "left": 70,
+    "top": 411,
+    "width": 484,
+    "height": 645,
     "isRotated": false,
-    "originalWidth": 793,
-    "originalHeight": 1983
+    "originalWidth": 697,
+    "originalHeight": 1239
   },
   "imagePath": "door/8w/door_luminance.jpg",
-  "metadata": null,
+  "metadata": {
+    "door": {
+      "left": 145,
+      "top": 347,
+      "width": 333,
+      "height": 774
+    }
+  },
   "name": "door",
   "resources": {
-    "originalImage": "door_original.jpg",
     "croppedImage": "door_cropped.jpg",
     "thumbnailImage": "door_thumbnail.jpg",
     "luminanceImage": "door_luminance.jpg"
   },
-  "created": 1797493668540,
-  "updated": 1797493668540
+  "created": 1797494689109,
+  "updated": 1797494689109
 }
