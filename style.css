@@ -43,9 +43,11 @@ button.xr:not(:disabled):hover { background: #ff7a1f; }
   text-align: center; text-shadow: 0 1px 4px #000;
 }
 #quest-vr[hidden] { display: none; }
-#quest-vr button { font-size: 28px; padding: 18px 40px; border-radius: 16px; }
+#quest-vr { width: min(92vw, 640px); }
+#quest-vr button { font-size: clamp(18px, 4vw, 28px); padding: 16px 28px; border-radius: 16px; white-space: nowrap; }
 #quest-vr button:not(:disabled) { background: #f60; border-color: #f60; font-weight: 700; }
-#quest-vr p { font-size: 14px; opacity: .8; margin: 12px 0 0; }
+#quest-vr p { font-size: 14px; opacity: .8; margin: 10px 0 0; }
+#quest-vr .quest-row { display: flex; gap: 16px; justify-content: center; margin-bottom: 6px; }
 #xr-note {
   position: fixed; bottom: 66px; left: 50%; transform: translateX(-50%);
   font-size: 12px; opacity: .65; text-align: center; pointer-events: none; width: 90%;

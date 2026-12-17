@@ -887,8 +887,9 @@ app.xr.input.on('squeeze', () => {
 });
 
 // Quest: big Enter VR button in the middle of the page
-const questPanel = $('quest-vr'), questBtn = $('quest-vr-btn');
+const questPanel = $('quest-vr'), questBtn = $('quest-vr-btn'), questArBtn = $('quest-ar-btn');
 questBtn.addEventListener('click', () => enterXR(pc.XRTYPE_VR));
+questArBtn.addEventListener('click', () => enterXR(pc.XRTYPE_AR));
 app.xr.on('start', () => { questPanel.hidden = true; });
 app.xr.on('end', () => { questPanel.hidden = !isQuest; });
 
@@ -901,7 +902,9 @@ function refreshXRButtons() {
   ui.vr.disabled = !vr; ui.vr.hidden = !vr && !isQuest;
   questBtn.disabled = !vr;
   questBtn.textContent = vr ? '🥽 Enter VR' : (secure ? 'Checking VR…' : 'VR needs HTTPS');
-  ui.ar.disabled = !arOk; ui.ar.hidden = !arOk;
+  ui.ar.disabled = !arOk; ui.ar.hidden = !arOk && !isQuest;
+  questArBtn.disabled = !arOk;
+  questArBtn.textContent = arOk ? '📱 Enter AR' : (secure ? 'Checking AR…' : 'AR needs HTTPS');
   ui.vr.title = 'Enter VR';
   ui.ar.title = 'Enter AR';
   // Real WebXR beats the phone fallback: drop Camera AR where WebXR AR works.
