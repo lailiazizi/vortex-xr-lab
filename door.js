@@ -1,55 +1,47 @@
 import * as pc from 'playcanvas';
 
 // ---------------------------------------------------------------------------
-// Door portal: the phone recognises the artwork on the Vortex XR Lab door (MindAR image
-// tracking) and shows the lab's Gaussian splat through the real door, lined up with the
-// real room behind it. Once the door has opened, the opening grows until the whole wall
-// is see-through.
+// Door portal (8th Wall): the phone recognises the artwork on the Vortex XR Lab door and
+// anchors the lab's Gaussian splat to the real door. 8th Wall's world tracking (SLAM) then
+// keeps it locked in place while you walk along the corridor: the door opens, the opening
+// grows to the whole wall, and you can see the lab through the wall as you walk past.
+// Seeing the door again re-aligns the anchor.
 //
-// Steadiness: the phone's gyroscope drives the view's rotation (smooth, instant), and the
-// door tracking only corrects position and slow drift. That also keeps the portal going
-// when you turn along the wall and the door leaves the camera view.
-//
+// Two canvases: 8th Wall draws the camera feed on #xr; PlayCanvas draws the splat on #app on
+// top, cut to the door/wall outline with a CSS clip-path.
 // The splat never moves (moving it would make the engine rebuild its buffers every frame);
-// instead the virtual camera is placed where the phone is, relative to the door.
+// instead the PlayCanvas camera is placed where the phone is, in scan coordinates.
 // ---------------------------------------------------------------------------
 const params = new URLSearchParams(location.search);
 const num = (k, d) => { const v = parseFloat(params.get(k)); return Number.isFinite(v) ? v : d; };
-const MINDAR_URL = 'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js';
 const FLOOR_Y = -1.68;   // lab floor height in the scan
+const DOOR_Y = -0.54;    // door centre height in the scan
 const CFG = {
   splatUrl: params.get('splat') || 'splat/meta.json',
-  targetUrl: 'door/targets.mind?v=2',
-  artHeight: num('arth', 2.05),                 // printed height of the door artwork, metres
+  targetUrl: 'door/8w/door.json?v=1',
+  artHeight: num('arth', 2.05),                 // printed height of the whole door artwork, metres
   // The door inside the scan (viewer coordinates, measured from the splat): the door under the
-  // KELUAR sign, ~0.92 × 2.1 m, in the long wall that faces the corridor.
-  doorCentre: new pc.Vec3(4.01, -0.54, 3.50),
-  // along the wall, towards the door's right-hand side as seen from the corridor (fitted to the whole wall)
-  doorRight: new pc.Vec3(-0.025, 0, -1),
-  // the see-through wall, in metres from the door centre (as seen from the corridor):
-  // 1.5 m to the left (kiosk corner), 6.5 m to the right (green-screen corner), floor to 3 m up
-  wall: { left: num('wl', 1.5), right: num('wr', 6.5), bottom: FLOOR_Y - (-0.54), top: num('wt', 3.0) + FLOOR_Y - (-0.54) },
+  // KELUAR sign, in the long wall that faces the corridor.
+  doorCentre: new pc.Vec3(4.01, DOOR_Y, 3.50),
+  doorRight: new pc.Vec3(-0.025, 0, -1),        // along the wall, to the right as seen from the corridor
+  // the see-through wall, metres from the door centre: 1.5 m left, 6.5 m right, floor to 3 m up
+  wall: { left: num('wl', 1.5), right: num('wr', 6.5), bottom: FLOOR_Y - DOOR_Y, top: num('wt', 3.0) + FLOOR_Y - DOOR_Y },
   wallMode: params.get('wall') !== '0',          // ?wall=0 keeps it to the door only
-  // fine-tuning: shift the scan relative to the door (metres; + = right / up / towards you)
-  shift: new pc.Vec3(num('dx', 0), num('dy', 0), num('dz', 0)),
-  cut: 0.2,                                     // hide splats this close to the wall (the door leaf and the wall itself)
-  // field of view across the long side of the camera image (iPhone main camera ≈ 67°).
-  // MindAR assumes 45°, which makes the phone seem too far from the door.
-  fovLong: num('fov', 67),
-  // smoothing of the tracked position (0..1 per tracking update; lower = steadier, slower)
-  posSmooth: num('smooth', 0.25),
-  test: params.get('test')                      // ?test=door/test/door-photo.jpg uses a still photo instead of the camera
+  shift: new pc.Vec3(num('dx', 0), num('dy', 0), num('dz', 0)),   // nudge the scan: right / up / towards you
+  cut: 0.2,                                     // hide splats this close to the wall (door leaf and wall)
+  anchorSmooth: num('smooth', 0.2),             // how quickly a new sighting of the door moves the anchor
+  levelDoor: params.get('level') !== '0'        // keep the door upright (only its turn about the vertical is tracked)
 };
 
 const $ = (id) => document.getElementById(id);
 const ui = {
-  video: $('cam'), canvas: $('app'), framePoly: $('frame-poly'),
+  xr: $('xr'), canvas: $('app'), framePoly: $('frame-poly'),
   intro: $('intro'), start: $('start'), introNote: $('intro-note'),
   scan: $('scan'), status: $('status')
 };
 
 // ---------------------------------------------------------------------------
-// Door frame in scan space: right, up, normal (out of the wall, towards the viewer), centre
+// Door frame in scan space: right, up, normal (out of the wall, towards the corridor), centre
 // ---------------------------------------------------------------------------
 const up = new pc.Vec3(0, 1, 0);
 const right = CFG.doorRight.clone().normalize();
@@ -58,16 +50,17 @@ const centre = CFG.doorCentre.clone()
   .add(right.clone().mulScalar(CFG.shift.x))
   .add(up.clone().mulScalar(CFG.shift.y))
   .add(normal.clone().mulScalar(CFG.shift.z));
-const doorToScan = new pc.Mat4();   // door-artwork frame (metres, origin at its centre) -> scan
+const doorToScan = new pc.Mat4();   // door frame (metres, origin at the door centre) -> scan
 doorToScan.data.set([
   right.x, right.y, right.z, 0,
   up.x, up.y, up.z, 0,
   normal.x, normal.y, normal.z, 0,
   centre.x, centre.y, centre.z, 1
 ]);
+const doorRot = new pc.Quat().setFromMat4(doorToScan);
 
 // ---------------------------------------------------------------------------
-// PlayCanvas app (transparent, over the camera video)
+// PlayCanvas app (transparent, over the camera feed)
 // ---------------------------------------------------------------------------
 const app = new pc.Application(ui.canvas, {
   graphicsDeviceOptions: { antialias: false, alpha: true }
@@ -80,10 +73,11 @@ app.autoRender = false;   // only draw while the portal is showing
 const camera = new pc.Entity('camera');
 camera.addComponent('camera', {
   clearColor: new pc.Color(0, 0, 0, 0),
-  fov: 45, nearClip: 0.05, farClip: 100,
+  fov: 60, nearClip: 0.05, farClip: 100,
   toneMapping: pc.TONEMAP_LINEAR, gammaCorrection: pc.GAMMA_SRGB
 });
 app.root.addChild(camera);
+window.addEventListener('resize', () => app.resizeCanvas());
 
 // Crop: hide the door leaf, the wall and anything on the corridor side, so you see through them.
 const CLIP_GLSL = `
@@ -113,111 +107,73 @@ function loadSplat() {
 }
 
 // ---------------------------------------------------------------------------
-// Gyroscope (DeviceOrientation) → camera orientation, same maths as three.js DeviceOrientationControls
+// Anchor: where the door is in 8th Wall's world, and the map from that world to the scan
 // ---------------------------------------------------------------------------
-const gyro = { raw: null };
-window.addEventListener('deviceorientation', (e) => {
-  if (e.alpha === null && e.beta === null) return;
-  gyro.raw = { alpha: e.alpha || 0, beta: e.beta || 0, gamma: e.gamma || 0 };
-});
-const gq = new pc.Quat();
-function gyroQuat(out) {
-  const d = pc.math.DEG_TO_RAD;
-  const x = gyro.raw.beta * d, y = gyro.raw.alpha * d, z = -gyro.raw.gamma * d;
-  const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2);
-  const s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
-  out.set(                       // Euler 'YXZ'
-    s1 * c2 * c3 + c1 * s2 * s3,
-    c1 * s2 * c3 - s1 * c2 * s3,
-    c1 * c2 * s3 - s1 * s2 * c3,
-    c1 * c2 * c3 + s1 * s2 * s3
-  );
-  out.mul(gq.set(-Math.SQRT1_2, 0, 0, Math.SQRT1_2));             // camera looks out of the back of the phone
-  const screenAngle = (screen.orientation?.angle ?? window.orientation ?? 0) * d;
-  out.mul(gq.set(0, 0, Math.sin(-screenAngle / 2), Math.cos(-screenAngle / 2)));
-  return out;
-}
-async function requestMotion() {
-  const D = window.DeviceOrientationEvent;   // iOS 13+ asks for permission, from a tap
-  if (D && typeof D.requestPermission === 'function') {
-    try { await D.requestPermission(); } catch (e) { console.warn('Motion permission', e); }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Tracking + fusion
-// ---------------------------------------------------------------------------
-const track = {
-  controller: null,
-  dims: null,           // [width, height] of the target image in pixels
-  tracking: false,      // the door is in view right now
-  shown: false,         // the portal is on screen
-  lostAt: 0,
-  everFound: false,
-  open: 0,              // 0..1 door opening, then 1..2 growing to the whole wall
-  pos: new pc.Vec3(),   // smoothed camera position (scan space)
-  rot: new pc.Quat(),   // smoothed camera rotation, used when there's no gyroscope
-  off: null             // gyroscope frame -> scan frame (slowly corrected by tracking)
+const state = {
+  target: null,          // the image target data (door/8w/door.json)
+  cropMetres: 1,         // real height of the tracked part of the artwork
+  cropCentre: 0,         // its centre's height above the artwork centre, metres
+  anchor: null,          // {pos: Vec3, rot: Quat (yaw only), k: metres per world unit}
+  seeing: false,         // the door is in view right now
+  lastSeen: 0,
+  cam: null,             // latest camera from 8th Wall: {position, rotation, fovY}
+  tracking: 'LIMITED',
+  open: 0,               // 0..1 door opening, then 1..2 growing to the whole wall
+  shown: false
 };
-const tmp = { m: new pc.Mat4(), post: new pc.Mat4(), cam: new pc.Mat4(), q: new pc.Quat(), q2: new pc.Quat(), v: new pc.Vec3() };
+const tq = new pc.Quat(), tv = new pc.Vec3(), tv2 = new pc.Vec3();
 
-// camera pose in scan space = doorToScan × inverse(camera-from-artwork in metres)
-function measuredCamera(worldMatrix) {
-  const [w, h] = track.dims;
-  const s = CFG.artHeight / h;                         // metres per target pixel
-  tmp.m.set(worldMatrix);                              // artwork (px, origin bottom-left) -> camera (px)
-  tmp.post.setTranslate(w / 2, h / 2, 0);              // artwork centre
-  tmp.m.mul(tmp.post);
-  const d = tmp.m.data;
-  d[12] *= s; d[13] *= s; d[14] *= s;                  // pixels -> metres
-  for (const c of [0, 4, 8]) {                         // remove scale the smoothing filter leaves in the rotation
-    const len = Math.hypot(d[c], d[c + 1], d[c + 2]) || 1;
-    d[c] /= len; d[c + 1] /= len; d[c + 2] /= len;
+// From an image-target event: the door's pose in 8th Wall's world.
+function measureAnchor(d) {
+  const pos = new pc.Vec3(d.position.x, d.position.y, d.position.z);
+  let rot = new pc.Quat(d.rotation.x, d.rotation.y, d.rotation.z, d.rotation.w).normalize();
+  const heightWorld = (d.scale || 1) * (d.scaledHeight || 1);   // height of the tracked image, world units
+  const k = state.cropMetres / heightWorld;                      // metres per world unit
+  if (CFG.levelDoor) {
+    // the door is vertical: keep only its turn about the vertical axis (removes wobble and tilt)
+    const n = rot.transformVector(new pc.Vec3(0, 0, 1));
+    if (Math.hypot(n.x, n.z) > 0.2) rot = new pc.Quat().setFromEulerAngles(0, Math.atan2(n.x, n.z) * pc.math.RAD_TO_DEG, 0);
   }
-  tmp.post.copy(tmp.m).invert();
-  tmp.cam.mul2(doorToScan, tmp.post);
-  return tmp.cam;
+  // move from the tracked part's centre to the artwork's centre (it is centred, so normally 0)
+  pos.sub(rot.transformVector(new pc.Vec3(0, state.cropCentre / k, 0)));
+  return { pos, rot, k };
 }
 
-function onTrackerUpdate(data) {
-  if (data.type !== 'updateMatrix') return;
-  if (!data.worldMatrix) {
-    track.tracking = false;
-    track.lostAt = performance.now();
-    if (!gyro.raw) hidePortal();                       // without a gyroscope we can't hold the view
-    return;
-  }
-  const cam = measuredCamera(data.worldMatrix);
-  const p = cam.getTranslation(tmp.v);
-  const q = tmp.q.setFromMat4(cam).normalize();
-  const first = !track.shown;
-  // position: smoothed (snaps on the first sighting)
-  if (first) track.pos.copy(p); else track.pos.lerp(track.pos, p, CFG.posSmooth);
-  // rotation: with a gyroscope, learn the fixed offset between its frame and the scan; otherwise smooth
-  if (gyro.raw) {
-    const offMeas = tmp.q2.copy(q).mul(gyroQuat(new pc.Quat()).invert());
-    if (!track.off || first) track.off = offMeas.clone();
-    else track.off.slerp(track.off, offMeas, 0.08).normalize();
+function onImage(kind, d) {
+  if (state.target && d.name && d.name !== state.target.name) return;
+  if (kind === 'lost') { state.seeing = false; return; }
+  const m = measureAnchor(d);
+  const a = state.anchor;
+  if (!a || (kind === 'found' && performance.now() - state.lastSeen > 3000)) {
+    state.anchor = m;                       // first sighting (or after a long time): snap
   } else {
-    if (first) track.rot.copy(q); else track.rot.slerp(track.rot, q, 0.3).normalize();
+    const s = CFG.anchorSmooth;             // later sightings: ease the anchor towards the new estimate
+    a.pos.lerp(a.pos, m.pos, s);
+    a.rot.slerp(a.rot, m.rot, s).normalize();
+    a.k = pc.math.lerp(a.k, m.k, s);
   }
-  track.tracking = true;
-  if (first) showPortal();
+  state.seeing = true;
+  state.lastSeen = performance.now();
+  if (!state.shown) showPortal();
+}
+
+// 8th Wall world -> scan: scan = doorToScan( k · R⁻¹ · (x − p) )
+function worldToScanPoint(x, out) {
+  const a = state.anchor;
+  tq.copy(a.rot).invert();
+  tv.copy(x).sub(a.pos);
+  tq.transformVector(tv, tv).mulScalar(a.k);
+  return doorToScan.transformPoint(tv, out);
+}
+function worldToScanRot(q, out) {
+  return out.copy(doorRot).mul(tq.copy(state.anchor.rot).invert()).mul(q);
 }
 
 function showPortal() {
-  if (performance.now() - track.lostAt > 3000 || !track.everFound) track.open = 0;
-  track.shown = true;
-  track.everFound = true;
+  if (performance.now() - state.lastSeen > 3000 || !state.shown) state.open = 0;
+  state.shown = true;
   ui.scan.hidden = true;
-  ui.status.textContent = '';
   ui.framePoly.classList.add('on');
-}
-function hidePortal() {
-  track.shown = false;
-  ui.scan.hidden = false;
-  ui.framePoly.classList.remove('on');
-  setClipPath('polygon(0 0, 0 0, 0 0)');
 }
 function setClipPath(v) {
   ui.canvas.style.clipPath = v;
@@ -226,12 +182,12 @@ function setClipPath(v) {
 
 // The see-through outline: the door, growing to the whole wall. Rectangle in door-frame metres.
 function holeRect(open) {
-  const [w, h] = track.dims;
-  const dh = CFG.artHeight / 2, dw = dh * w / h;
-  const a = Math.min(1, open);                         // door opening from the middle
+  const dh = CFG.artHeight / 2;
+  const dw = dh * (state.target ? state.target.properties.originalWidth / state.target.properties.originalHeight : 0.45);
+  const a = Math.min(1, open);
   const door = { l: -dw * a, r: dw * a, b: -dh, t: dh };
   if (!CFG.wallMode || open <= 1) return door;
-  const e = open - 1, k = e * e * (3 - 2 * e);         // smoothstep
+  const e = open - 1, k = e * e * (3 - 2 * e);
   const W = CFG.wall;
   return {
     l: pc.math.lerp(door.l, -W.left, k), r: pc.math.lerp(door.r, W.right, k),
@@ -239,13 +195,13 @@ function holeRect(open) {
   };
 }
 
-// project a door-frame polygon to the screen, cutting off whatever is behind the camera
+// project a door-frame rectangle to the screen, cutting off whatever is behind the camera
 const view = new pc.Mat4();
 function screenPolygon(rect) {
   view.copy(camera.getWorldTransform()).invert();
   const pts = [[rect.l, rect.t], [rect.r, rect.t], [rect.r, rect.b], [rect.l, rect.b]].map(([x, y]) => {
     const p = doorToScan.transformPoint(new pc.Vec3(x, y, 0));
-    return view.transformPoint(p, p);                  // camera space (looking down -z)
+    return view.transformPoint(p, p);
   });
   const near = -0.1, clipped = [];
   for (let i = 0; i < pts.length; i++) {
@@ -262,85 +218,105 @@ function screenPolygon(rect) {
   });
 }
 
-app.on('update', (dt) => {
-  if (!track.shown || !track.dims) return;
-  // pose: gyroscope rotation (corrected by tracking) + smoothed tracked position
-  if (gyro.raw && track.off) camera.setRotation(tmp.q.copy(track.off).mul(gyroQuat(tmp.q2)));
-  else camera.setRotation(track.rot);
-  camera.setPosition(track.pos);
+// Each 8th Wall frame: place the PlayCanvas camera where the phone is, in scan coordinates.
+function onCamera(c) {
+  state.cam = c;
+  if (!state.anchor) return;
+  camera.camera.fov = c.fovY;
+  camera.setPosition(worldToScanPoint(tv2.set(c.position.x, c.position.y, c.position.z), new pc.Vec3()));
+  camera.setRotation(worldToScanRot(new pc.Quat(c.rotation.x, c.rotation.y, c.rotation.z, c.rotation.w), new pc.Quat()));
+  app.renderNextFrame = true;
+}
 
-  // door opens (1.2 s), then the opening grows to the whole wall (2.5 s)
-  track.open = Math.min(CFG.wallMode ? 2 : 1, track.open + dt / (track.open < 1 ? 1.2 : 2.5));
-  const ease = track.open < 1 ? 1 - Math.pow(1 - track.open, 3) : track.open;
+app.on('update', (dt) => {
+  if (!state.shown || !state.anchor) return;
+  state.open = Math.min(CFG.wallMode ? 2 : 1, state.open + dt / (state.open < 1 ? 1.2 : 2.5));
+  const ease = state.open < 1 ? 1 - Math.pow(1 - state.open, 3) : state.open;
   const pts = screenPolygon(holeRect(Math.max(0.02, ease)));
   if (pts) {
     setClipPath(`polygon(${pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(', ')})`);
     ui.framePoly.setAttribute('points', pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '));
   } else {
     setClipPath('polygon(0 0, 0 0, 0 0)');
+    ui.framePoly.setAttribute('points', '');
   }
-  // gentle reminder when the door hasn't been seen for a while
-  ui.status.textContent = !track.tracking && performance.now() - track.lostAt > 4000
-    ? 'Point at the door again now and then to keep the lab lined up.' : '';
+  ui.status.textContent = state.tracking !== 'NORMAL'
+    ? 'Move the phone slowly so it can follow the room…'
+    : (!state.seeing && performance.now() - state.lastSeen > 20000 ? 'Look back at the door now and then to keep the lab lined up.' : '');
   app.renderNextFrame = true;
 });
 
-// Camera focal length in video pixels, from the field of view across the image's long side.
-function focalPx(vw, vh) {
-  return (Math.max(vw, vh) / 2) / Math.tan(CFG.fovLong / 2 * Math.PI / 180);
-}
-// Give MindAR the real camera lens instead of its built-in 45° guess (before targets are added).
-function setTrackerLens(ctrl, vw, vh) {
-  const f = focalPx(vw, vh);
-  ctrl.projectionTransform = [[f, 0, vw / 2], [0, f, vh / 2], [0, 0, 1]];
-  ctrl.projectionMatrix = ctrl._glProjectionMatrix({
-    projectionTransform: ctrl.projectionTransform, width: vw, height: vh, near: 10, far: 100000
-  });
-}
-// Match the virtual camera to the phone camera. The video is shown "cover", so the visible
-// part is cropped: the vertical field of view of what's on screen is narrower than the camera's.
-function fitCamera() {
-  const vw = ui.video.videoWidth, vh = ui.video.videoHeight;
-  if (!vw || !vh) return;
-  const W = window.innerWidth, H = window.innerHeight;
-  const scale = Math.max(W / vw, H / vh);
-  const visibleH = H / scale;
-  camera.camera.fov = 2 * Math.atan((visibleH / 2) / focalPx(vw, vh)) * 180 / Math.PI;
-  app.resizeCanvas();
-}
-window.addEventListener('resize', () => { fitCamera(); app.renderNextFrame = true; });
+// ---------------------------------------------------------------------------
+// 8th Wall
+// ---------------------------------------------------------------------------
+const xrLoaded = new Promise((resolve) => {
+  if (window.XR8) resolve(window.XR8);
+  else window.addEventListener('xrloaded', () => resolve(window.XR8), { once: true });
+});
 
-// ---------------------------------------------------------------------------
-// Camera / test input
-// ---------------------------------------------------------------------------
-async function startVideo() {
-  if (CFG.test) {
-    // a still photo played as a "camera" so the page can be tested on a PC
-    const img = new Image();
-    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = CFG.test; });
-    const c = document.createElement('canvas');
-    c.width = img.naturalWidth; c.height = img.naturalHeight;
-    const g = c.getContext('2d');
-    const draw = () => g.drawImage(img, 0, 0);
-    draw();
-    setInterval(draw, 66);
-    ui.video.srcObject = c.captureStream(15);
-  } else {
-    ui.video.srcObject = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }
-    });
-  }
-  await new Promise((r) => (ui.video.readyState >= 1 ? r() : ui.video.addEventListener('loadedmetadata', r, { once: true })));
-  await ui.video.play().catch(() => {});
-  ui.video.width = ui.video.videoWidth;     // MindAR reads the element's width/height
-  ui.video.height = ui.video.videoHeight;
+function fillWindow() {
+  ui.xr.width = window.innerWidth;
+  ui.xr.height = window.innerHeight;
+}
+
+function doorModule() {
+  return {
+    name: 'vortexdoor',
+    onAttach: fillWindow,
+    onDeviceOrientationChange: () => requestAnimationFrame(fillWindow),
+    onStart: ({ canvasWidth, canvasHeight }) => {
+      window.XR8.XrController.updateCameraProjectionMatrix({
+        cam: { pixelRectWidth: canvasWidth, pixelRectHeight: canvasHeight, nearClipPlane: 0.05, farClipPlane: 100 }
+      });
+      ui.intro.hidden = true;
+      ui.scan.hidden = false;
+    },
+    onCanvasSizeChange: ({ canvasWidth, canvasHeight }) => {
+      window.XR8.XrController.updateCameraProjectionMatrix({
+        cam: { pixelRectWidth: canvasWidth, pixelRectHeight: canvasHeight, nearClipPlane: 0.05, farClipPlane: 100 }
+      });
+    },
+    onUpdate: ({ processCpuResult }) => {
+      const r = processCpuResult.reality;
+      if (!r || !r.intrinsics || !r.position || !r.rotation) return;
+      state.tracking = r.trackingStatus || state.tracking;
+      onCamera({ position: r.position, rotation: r.rotation, fovY: 2 * Math.atan(1 / r.intrinsics[5]) * pc.math.RAD_TO_DEG });
+    },
+    onCameraStatusChange: ({ status }) => {
+      if (status === 'failed') failStart('The camera is needed to see the door. Allow it in Settings › Safari › Camera and try again.');
+    },
+    onException: (e) => {
+      console.error('8th Wall', e);
+      try { window.XR8.stop(); } catch (_) { /* already stopped */ }
+      if (e?.type === 'permission') {
+        failStart(e.permission === 'camera'
+          ? 'The camera is needed to see the door. Allow camera access for this site and try again.'
+          : 'Motion & orientation access is needed so the lab stays in place as you walk. ' +
+            'Allow it when asked (if you said no: close this tab, open the link again and tap Allow).');
+      } else {
+        failStart('AR could not start on this device (' + (e?.message || e?.type || JSON.stringify(e)) + ').');
+      }
+    },
+    listeners: [
+      { event: 'reality.imagefound', process: ({ detail }) => onImage('found', detail) },
+      { event: 'reality.imageupdated', process: ({ detail }) => onImage('updated', detail) },
+      { event: 'reality.imagelost', process: ({ detail }) => onImage('lost', detail) },
+      { event: 'reality.trackingstatus', process: ({ detail }) => { state.tracking = detail.status; } }
+    ]
+  };
+}
+
+function failStart(msg) {
+  ui.intro.hidden = false;
+  ui.scan.hidden = true;
+  ui.start.disabled = false;
+  ui.start.textContent = 'Start';
+  ui.introNote.textContent = msg;
 }
 
 // ---------------------------------------------------------------------------
 // Start-up
 // ---------------------------------------------------------------------------
-let mindar = null;
 const ready = Promise.all([
   loadSplat().then((asset) => {
     const splat = new pc.Entity('splat');
@@ -351,7 +327,14 @@ const ready = Promise.all([
     splat.gsplat.setParameter('uClipMatrix', clipMatrix().data);
     splat.gsplat.workBufferUpdate = pc.WORKBUFFER_UPDATE_ONCE;
   }),
-  import(MINDAR_URL).then((m) => { mindar = m; })
+  fetch(CFG.targetUrl).then((r) => r.json()).then((t) => {
+    state.target = t;
+    const p = t.properties;
+    const mPerPx = CFG.artHeight / p.originalHeight;
+    state.cropMetres = p.height * mPerPx;
+    state.cropCentre = (p.originalHeight / 2 - (p.top + p.height / 2)) * mPerPx;   // + = above the artwork centre
+  }),
+  xrLoaded
 ]);
 app.start();
 
@@ -364,44 +347,35 @@ ready.then(() => {
   ui.introNote.textContent = String(e?.message || e);
 });
 
-ui.start.addEventListener('click', async () => {
+ui.start.addEventListener('click', () => {
   ui.start.disabled = true;
   ui.start.textContent = 'Starting camera…';
-  const motion = requestMotion();            // must be asked inside the tap on iOS
+  // iPhone: motion sensors must be allowed from inside the tap
+  for (const E of [window.DeviceMotionEvent, window.DeviceOrientationEvent]) {
+    if (E && typeof E.requestPermission === 'function') E.requestPermission().catch(() => {});
+  }
+  const XR8 = window.XR8;
   try {
-    await startVideo();
+    XR8.XrController.configure({
+      disableWorldTracking: false,
+      imageTargetData: [state.target]
+    });
+    XR8.clearCameraPipelineModules?.();
+    XR8.addCameraPipelineModules([
+      XR8.GlTextureRenderer.pipelineModule(),
+      XR8.XrController.pipelineModule(),
+      doorModule()
+    ]);
+    XR8.run({ canvas: ui.xr });
   } catch (e) {
-    ui.start.disabled = false;
-    ui.start.textContent = 'Start';
-    ui.introNote.textContent = 'The camera is needed to see the door (' + (e?.name || e) + '). Allow it and try again.';
+    console.error(e);
+    failStart('Could not start AR on this device: ' + (e?.message || e));
     return;
   }
-  await motion;
-  ui.intro.hidden = true;
-  ui.scan.hidden = false;
-  fitCamera();
-
-  const ctrl = new mindar.Controller({
-    inputWidth: ui.video.videoWidth,
-    inputHeight: ui.video.videoHeight,
-    maxTrack: 1,
-    warmupTolerance: 3,
-    missTolerance: 6,
-    // steadier than MindAR's defaults (0.001 / 1000), at the cost of a little lag
-    filterMinCF: num('mincf', 0.0001),
-    filterBeta: num('beta', 0.01),
-    onUpdate: onTrackerUpdate
-  });
-  setTrackerLens(ctrl, ui.video.videoWidth, ui.video.videoHeight);
-  const { dimensions } = await ctrl.addImageTargets(CFG.targetUrl);
-  track.dims = dimensions[0];
-  track.controller = ctrl;
-  ctrl.dummyRun(ui.video);
-  ctrl.processVideo(ui.video);
   setTimeout(() => {
-    if (!track.everFound) ui.status.textContent = 'Stand 2–3 m from the door so the whole door is in view, with good light.';
-  }, 8000);
+    if (!state.anchor && !ui.scan.hidden) ui.status.textContent = 'Stand 2–3 m from the door so the whole door is in view, with good light.';
+  }, 10000);
 });
 
-// debugging handle
-window.door = { app, camera, track, CFG, doorToScan, fitCamera, gyro };
+// debugging / testing handle
+window.door = { app, camera, state, CFG, doorToScan, onImage, onCamera, worldToScanPoint };

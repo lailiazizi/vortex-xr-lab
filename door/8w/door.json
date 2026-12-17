@@ -1,0 +1,23 @@
+{
+  "type": "PLANAR",
+  "properties": {
+    "left": 0,
+    "top": 463,
+    "width": 793,
+    "height": 1057,
+    "isRotated": false,
+    "originalWidth": 793,
+    "originalHeight": 1983
+  },
+  "imagePath": "door/8w/door_luminance.jpg",
+  "metadata": null,
+  "name": "door",
+  "resources": {
+    "originalImage": "door_original.jpg",
+    "croppedImage": "door_cropped.jpg",
+    "thumbnailImage": "door_thumbnail.jpg",
+    "luminanceImage": "door_luminance.jpg"
+  },
+  "created": 1797493668540,
+  "updated": 1797493668540
+}

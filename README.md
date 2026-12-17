@@ -39,12 +39,12 @@ On a PC, add `?phonemodes` to the URL to try these with the mouse.
 
 **🚪 Door portal (`door.html`, any phone, made for iPhone)**
 
-Stand in the corridor 2–3 m from the lab door (EG.10) and point the phone at it. The phone recognises the door artwork and shows the lab scan *through* the real door, lined up with the real room behind it. The door opens, then the opening grows until the whole wall is see-through.
-- The phone's motion sensor steers the view (smooth), and the door tracking keeps it lined up. You can turn along the wall even when the door is out of view; point back at the door now and then to re-align.
-- Image tracking: [MindAR](https://github.com/hiukim/mind-ar-js) (open source, runs in iPhone Safari, no app). The target is built from `door/door-art.webp` into `door/targets.mind` with `tools/make-target.html`; rebuild it if the artwork changes.
+Stand in the corridor 2–3 m from the lab door (EG.10) and point the phone at it. The phone recognises the door artwork and **anchors** the lab scan to the real door. The door opens, the opening grows until the whole wall is see-through, and you can then **walk along the corridor** and keep seeing the lab through the wall, locked in place. Looking at the door again re-aligns it.
+- Engine: [8th Wall](https://8thwall.org/) (Niantic Spatial's free distributed engine binary, loaded from jsDelivr): world tracking (SLAM) plus image targets, in iPhone Safari, no app. Needs camera and motion & orientation access.
+- The image target is `door/8w/door.json` (with `door/8w/door_luminance.jpg`), the same files 8th Wall's `image-target-cli` makes: a centred 3:4 crop of `door/door-art.webp`. Rebuild with `tools/make-8w-target.html` if the artwork changes.
 - The door's position inside the scan (under the KELUAR sign) is set in `door.js` (`doorCentre`, `doorRight`).
-- URL options: `arth` = printed height of the artwork in metres (default `2.05`), `fov` = camera field of view across the long side of the image (default `67`, iPhone main camera), `dx` / `dy` / `dz` = nudge the scan right / up / towards you in metres if it doesn't line up, `wall=0` = door only (no whole-wall reveal), `wl` / `wr` / `wt` = how far the see-through wall reaches left / right of the door and how high (metres, defaults 1.5 / 6.5 / 3), `smooth` = position smoothing (default `0.25`, lower = steadier but slower).
-- To test on a PC without a camera: `door.html?test=path/to/a-photo-of-the-door.jpg`.
+- URL options: `arth` = printed height of the artwork in metres (default `2.05`), `dx` / `dy` / `dz` = nudge the scan right / up / towards you in metres if it doesn't line up, `wall=0` = door only (no whole-wall reveal), `wl` / `wr` / `wt` = how far the see-through wall reaches left / right of the door and how high (metres, defaults 1.5 / 6.5 / 3), `smooth` = how quickly a new sighting of the door moves the anchor (default `0.2`), `level=0` = also follow the door's tilt (by default it's kept upright).
+- The earlier version (MindAR image tracking + motion sensor, no walking) is kept as `door-mindar.html`; it can be tested on a PC with `door-mindar.html?test=path/to/a-photo-of-the-door.jpg`.
 
 ## Run it on your PC
 

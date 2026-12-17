@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build the 8th Wall door target</title>
+<style>body{font:15px system-ui;margin:20px;background:#111;color:#eee} img{height:240px;margin:6px;border:1px solid #444;background:#333}</style>
+</head>
+<body>
+<h1>8th Wall image target for the door</h1>
+<p>Makes the same files as 8th Wall's <code>image-target-cli</code> (flat target, default centred 3:4 crop)
+from <code>door/door-art.webp</code> and saves them into <code>door/8w/</code> (when served by the local door-tools server),
+otherwise downloads them.</p>
+<p id="out">Working…</p>
+<div id="imgs"></div>
+<script>
+const NAME = 'door';
+const SRC = '../door/door-art.webp';
+
+function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+const toBlob = (c, q = 0.92) => new Promise((r) => c.toBlob(r, 'image/jpeg', q));
+
+async function save(name, blob) {
+  try {
+    const res = await fetch('../door/8w/' + name, { method: 'PUT', body: blob });
+    if (res.ok) return 'saved';
+  } catch (e) { /* fall back to download */ }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  return 'downloaded';
+}
+
+async function build() {
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = SRC; });
+  const W = img.naturalWidth, H = img.naturalHeight;
+
+  // the CLI's getDefaultCrop: largest centred 3:4 crop
+  let crop;
+  if (W / 3 > H / 4) {
+    const cw = Math.round(H * 3 / 4);
+    crop = { left: Math.round((W - cw) / 2), top: 0, width: cw, height: H };
+  } else {
+    const ch = Math.round(W * 4 / 3);
+    crop = { left: 0, top: Math.round((H - ch) / 2), width: W, height: ch };
+  }
+  if (crop.width < 480 || crop.height < 640) throw new Error('image too small for a target');
+  Object.assign(crop, { isRotated: false, originalWidth: W, originalHeight: H });
+
+  const draw = (h, gray) => {
+    const w = Math.round(crop.width * h / crop.height);
+    const c = canvasOf(w, h), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.drawImage(img, crop.left, crop.top, crop.width, crop.height, 0, 0, w, h);
+    if (gray) {
+      const d = g.getImageData(0, 0, w, h), p = d.data;
+      for (let i = 0; i < p.length; i += 4) {
+        const y = Math.round(0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]);
+        p[i] = p[i + 1] = p[i + 2] = y;
+      }
+      g.putImageData(d, 0, 0);
+    }
+    return c;
+  };
+  const original = canvasOf(W, H); original.getContext('2d').drawImage(img, 0, 0);
+  const files = {
+    [`${NAME}_original.jpg`]: original,
+    [`${NAME}_cropped.jpg`]: draw(crop.height, false),
+    [`${NAME}_thumbnail.jpg`]: draw(350, false),
+    [`${NAME}_luminance.jpg`]: draw(640, true)
+  };
+  const now = Date.now();
+  const data = {
+    type: 'PLANAR',
+    properties: crop,
+    imagePath: `door/8w/${NAME}_luminance.jpg`,   // URL, relative to door.html
+    metadata: null,
+    name: NAME,
+    resources: {
+      originalImage: `${NAME}_original.jpg`, croppedImage: `${NAME}_cropped.jpg`,
+      thumbnailImage: `${NAME}_thumbnail.jpg`, luminanceImage: `${NAME}_luminance.jpg`
+    },
+    created: now, updated: now
+  };
+  const log = [];
+  for (const [name, c] of Object.entries(files)) {
+    log.push(name + ': ' + await save(name, await toBlob(c)));
+    const i = new Image(); i.src = c.toDataURL('image/jpeg', 0.8); document.getElementById('imgs').appendChild(i);
+  }
+  log.push(`${NAME}.json: ` + await save(`${NAME}.json`, new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' })));
+  document.getElementById('out').textContent = log.join(' · ');
+  return { crop, log };
+}
+window.buildTarget = build;
+build().catch((e) => { document.getElementById('out').textContent = 'Failed: ' + e; });
+</script>
+</body>
+</html>

@@ -4,25 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Vortex XR Lab – Door Portal</title>
-  <link rel="stylesheet" href="door.css?v=1">
+  <link rel="stylesheet" href="door.css?v=2">
   <script type="importmap">
     { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.4/build/playcanvas.mjs" } }
   </script>
+  <!-- 8th Wall engine (world tracking + image targets), Niantic Spatial distributed engine binary -->
+  <script src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js" async crossorigin="anonymous" data-preload-chunks="slam"></script>
 </head>
 <body>
-  <!-- phone camera, full screen behind everything -->
-  <video id="cam" playsinline muted autoplay></video>
-  <!-- the lab scan, cut to the door's outline -->
+  <!-- phone camera, drawn by 8th Wall, full screen behind everything -->
+  <canvas id="xr"></canvas>
+  <!-- the lab scan, cut to the door / wall outline -->
   <canvas id="app"></canvas>
-  <!-- glowing frame around the door -->
+  <!-- glowing frame around the opening -->
   <svg id="frame"><polygon id="frame-poly" points=""></polygon></svg>
 
   <div id="intro">
     <h1>Vortex XR Lab</h1>
-    <p>Stand in front of the lab door and look inside.</p>
+    <p>Stand in front of the lab door and look inside. Then walk along the wall.</p>
     <button id="start" disabled>Loading…</button>
     <p class="small" id="intro-note"></p>
-    <p class="small"><a href="./">Open the full viewer instead</a></p>
+    <p class="small"><a href="./">Open the full viewer instead</a> · <a href="door-mindar.html">older portal</a></p>
   </div>
 
   <div id="scan" hidden>
@@ -30,6 +32,7 @@
     <p>Point your camera at the lab door</p>
   </div>
   <div id="status"></div>
+  <div id="credit">AR by the 8th Wall engine · Niantic Spatial</div>
 </body>
-<script type="module" src="door.js?v=3"></script>
+<script type="module" src="door.js?v=4"></script>
 </html>

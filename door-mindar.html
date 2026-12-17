@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Vortex XR Lab – Door Portal (MindAR backup)</title>
+  <link rel="stylesheet" href="door.css?v=1">
+  <script type="importmap">
+    { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.4/build/playcanvas.mjs" } }
+  </script>
+</head>
+<body>
+  <!-- phone camera, full screen behind everything -->
+  <video id="cam" playsinline muted autoplay></video>
+  <!-- the lab scan, cut to the door's outline -->
+  <canvas id="app"></canvas>
+  <!-- glowing frame around the door -->
+  <svg id="frame"><polygon id="frame-poly" points=""></polygon></svg>
+
+  <div id="intro">
+    <h1>Vortex XR Lab</h1>
+    <p>Stand in front of the lab door and look inside.</p>
+    <button id="start" disabled>Loading…</button>
+    <p class="small" id="intro-note"></p>
+    <p class="small"><a href="./">Open the full viewer instead</a></p>
+  </div>
+
+  <div id="scan" hidden>
+    <div class="door-icon"></div>
+    <p>Point your camera at the lab door</p>
+  </div>
+  <div id="status"></div>
+</body>
+<script type="module" src="door-mindar.js?v=1"></script>
+</html>
