@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Vortex XR Lab – Gaussian Splat Viewer</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=6">
   <script type="importmap">
     { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.4/build/playcanvas.mjs" } }
   </script>
@@ -66,6 +66,11 @@
       <button data-pc="recenter" data-for="camera look">⌖ Recenter</button>
     </div>
   </div>
+  <!-- Big Enter VR button, shown when the page is opened in the Meta Quest browser -->
+  <div id="quest-vr" hidden>
+    <button id="quest-vr-btn" disabled>🥽 Enter VR</button>
+    <p>Left stick: walk · Right stick: turn · Trigger on a label: go there · Grip: next stop</p>
+  </div>
   <div id="xr-note"></div>
   <div id="help">Drag: look around · Right-drag / Shift-drag: pan · Scroll / pinch: zoom · WASD: move · Click a label to visit it</div>
 
@@ -81,6 +86,6 @@
     </div>
   </div>
 
-  <script type="module" src="viewer.js?v=4"></script>
+  <script type="module" src="viewer.js?v=6"></script>
 </body>
 </html>

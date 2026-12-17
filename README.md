@@ -16,6 +16,7 @@ It's plain HTML, CSS and JavaScript with no build step.
 - **Tour** lists the 12 hotspots from your SuperSplat scene. Use ‹ › to step through them, or click a floating label.
 
 **VR (Meta Quest Browser, any WebXR headset)**
+- Open the link in the Quest Browser and press the big **🥽 Enter VR** button in the middle of the page. (VR uses WebXR, the current version of WebVR.) Add `?quest` to the URL to preview the Quest layout on a PC.
 - You start standing on the lab floor at real-world scale.
 - Left stick: walk. Right stick left/right: snap turn 30°. Right stick up/down: raise or lower yourself if the floor feels wrong.
 - Point at a label and pull the trigger to teleport to that stop. Grip goes to the next stop.

@@ -773,7 +773,9 @@ function phonePointerMove(dx, dy, pinchFactor) {
 // Mode buttons. Shown on touch devices; add ?phonemodes to the URL to see them on a PC.
 const phonebar = $('phonebar');
 const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-if (isTouch || params.has('phonemodes')) {
+// Meta Quest browser (add ?quest to the URL to try the Quest layout on a PC)
+const isQuest = /OculusBrowser|Quest/i.test(navigator.userAgent) || params.has('quest');
+if ((isTouch || params.has('phonemodes')) && !isQuest) {
   phonebar.hidden = false;
   document.body.classList.add('has-phonebar');
 }
@@ -884,13 +886,21 @@ app.xr.input.on('squeeze', () => {
   if (app.xr.type === pc.XRTYPE_VR) goToStop(activeStop + 1);
 });
 
+// Quest: big Enter VR button in the middle of the page
+const questPanel = $('quest-vr'), questBtn = $('quest-vr-btn');
+questBtn.addEventListener('click', () => enterXR(pc.XRTYPE_VR));
+app.xr.on('start', () => { questPanel.hidden = true; });
+app.xr.on('end', () => { questPanel.hidden = !isQuest; });
+
 // Button availability
 function refreshXRButtons() {
   const secure = window.isSecureContext;
   const vr = app.xr.supported && app.xr.isAvailable(pc.XRTYPE_VR);
   const arOk = app.xr.supported && app.xr.isAvailable(pc.XRTYPE_AR);
   // Only show what this device can actually use.
-  ui.vr.disabled = !vr; ui.vr.hidden = !vr;
+  ui.vr.disabled = !vr; ui.vr.hidden = !vr && !isQuest;
+  questBtn.disabled = !vr;
+  questBtn.textContent = vr ? '🥽 Enter VR' : (secure ? 'Checking VR…' : 'VR needs HTTPS');
   ui.ar.disabled = !arOk; ui.ar.hidden = !arOk;
   ui.vr.title = 'Enter VR';
   ui.ar.title = 'Enter AR';
@@ -995,6 +1005,7 @@ async function main() {
   else $('btn-tour').disabled = $('btn-next').disabled = $('btn-prev').disabled = true;
 
   ui.loading.classList.add('done');
+  if (isQuest && !app.xr.active) questPanel.hidden = false;
 }
 
 app.on('update', (dt) => {
