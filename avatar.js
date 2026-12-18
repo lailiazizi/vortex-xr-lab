@@ -1,30 +1,40 @@
 // ---------------------------------------------------------------------------
-// "Vortex" guide: a small 3D robot that floats in the lab scan, faces you and talks
-// (the phone's / browser's own speech voice, with subtitles). It explains each tour stop.
+// Zero, the Vortex XR Lab's AI companion: a round little robot (white shell, black face
+// screen with a glowing ring and a happy face, two side wheels) that rolls up next to you in
+// the lab scan, faces you and talks you through the tour, with the device's own voice and
+// subtitles. Works in the normal viewer, on phones, in VR (Quest) and in AR.
 // The words come from avatar/script.json, so the script can be changed without touching code.
-// Built from simple shapes so it's light on phones; can be swapped for a 3D model file later.
+// Built from simple shapes and a drawn face so it stays light on phones.
 // ---------------------------------------------------------------------------
 import * as pc from 'playcanvas';
 
-export function createGuide({ app, camera, layer, floorWorldY, button, subtitle, scriptUrl }) {
+export function createGuide({ app, camera, layer, floorWorldY, worldScale, button, subtitle, scriptUrl, onNext }) {
+  const NAME = 'Zero';
   const state = {
     on: false, script: null, voice: null,
-    speaking: false, queue: [], mouth: 0, pulse: 0, t: 0,
-    target: null, placeNext: false, appear: 0, wave: 0, subTimer: 0
+    speaking: false, queue: [], mouth: 0, pulse: 0, t: 0, sayId: 0,
+    target: null, placeNext: false, placeDelay: 0, appear: 0, hop: 0,
+    sub: '', xrButtons: {}, yaw: 0
   };
 
-  // ---- the robot ----
-  const ORANGE = new pc.Color(1, 0.4, 0), WHITE = new pc.Color(0.95, 0.95, 0.97);
-  const DARK = new pc.Color(0.06, 0.07, 0.1), GLOW = new pc.Color(0.3, 0.95, 1);
-  function mat(color, glow = 0) {
+  // ---- materials ----
+  function mat(r, g, b, { glow = 0, gloss = 0.75, metal = 0 } = {}) {
     const m = new pc.StandardMaterial();
-    m.diffuse = color;
-    m.emissive = new pc.Color(color.r * glow, color.g * glow, color.b * glow);
-    m.gloss = 0.6; m.metalness = 0.1; m.useMetalness = true;
+    m.diffuse = new pc.Color(r, g, b);
+    m.emissive = new pc.Color(r * glow, g * glow, b * glow);
+    m.gloss = gloss; m.metalness = metal; m.useMetalness = true;
     m.update();
     return m;
   }
-  const mats = { body: mat(ORANGE, 0.25), white: mat(WHITE, 0.3), dark: mat(DARK), glow: mat(GLOW, 1.2), ant: mat(ORANGE, 1) };
+  const mats = {
+    shell: mat(0.9, 0.9, 0.92, { glow: 0.25, gloss: 0.85 }),
+    bezel: mat(0.32, 0.34, 0.4, { glow: 0.1, gloss: 0.7, metal: 0.3 }),
+    wheel: mat(0.36, 0.36, 0.38, { glow: 0.12, gloss: 0.4 }),
+    grille: mat(0.22, 0.22, 0.24, { glow: 0.05, gloss: 0.3 }),
+    band: mat(1, 0.96, 0.9, { glow: 1.2 }),
+    top: mat(0.25, 0.27, 0.32, { glow: 0.1, gloss: 0.8 }),
+    led: mat(0.6, 0.85, 1, { glow: 1.5 })
+  };
   function part(parent, type, material, pos, scale, euler) {
     const e = new pc.Entity(type);
     e.addComponent('render', { type, material, layers: [layer.id], castShadows: false });
@@ -35,48 +45,161 @@ export function createGuide({ app, camera, layer, floorWorldY, button, subtitle,
     return e;
   }
 
-  const root = new pc.Entity('guide');
-  const bob = new pc.Entity('guide-bob'); root.addChild(bob);
-  // the front of the robot is -Z (PlayCanvas' forward), so lookAt() turns its face to you
-  part(bob, 'capsule', mats.body, [0, 0.45, 0], [0.34, 0.5, 0.3]);                 // body
-  part(bob, 'box', mats.dark, [0, 0.5, -0.145], [0.17, 0.11, 0.02]);               // chest screen
-  const chest = part(bob, 'box', mats.glow, [0, 0.5, -0.157], [0.12, 0.018, 0.005]);
-  part(bob, 'sphere', mats.white, [0, 0.88, 0], [0.38, 0.31, 0.34]);               // head
-  part(bob, 'box', mats.dark, [0, 0.885, -0.13], [0.3, 0.15, 0.08]);               // visor
-  const eyes = [-0.065, 0.065].map((x) => part(bob, 'sphere', mats.glow, [x, 0.905, -0.172], [0.05, 0.05, 0.02]));
-  const mouth = part(bob, 'box', mats.glow, [0, 0.845, -0.172], [0.08, 0.012, 0.01]);
-  part(bob, 'cylinder', mats.white, [0, 1.07, 0], [0.012, 0.1, 0.012]);           // antenna
-  const antBall = part(bob, 'sphere', mats.ant, [0, 1.13, 0], [0.045, 0.045, 0.045]);
-  const arms = [-1, 1].map((s) => {
-    const pivot = new pc.Entity('arm'); pivot.setLocalPosition(s * 0.19, 0.6, 0); bob.addChild(pivot);
-    part(pivot, 'capsule', mats.white, [s * 0.03, -0.12, 0], [0.07, 0.24, 0.07], [0, 0, s * 12]);
-    return pivot;
+  // ---- the face: drawn on a canvas, shown on a round screen ----
+  const FACE = 256;
+  const faceCanvas = document.createElement('canvas');
+  faceCanvas.width = faceCanvas.height = FACE;
+  const fg = faceCanvas.getContext('2d');
+  const faceTex = new pc.Texture(app.graphicsDevice, {
+    width: FACE, height: FACE, format: pc.PIXELFORMAT_SRGBA8, mipmaps: false,
+    minFilter: pc.FILTER_LINEAR, magFilter: pc.FILTER_LINEAR,
+    addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE
   });
-  // soft glow on the floor under it
-  const ringMat = new pc.StandardMaterial();
-  ringMat.diffuse = new pc.Color(0, 0, 0); ringMat.emissive = ORANGE; ringMat.opacity = 0.35;
-  ringMat.blendType = pc.BLEND_ADDITIVE; ringMat.depthWrite = false; ringMat.update();
-  part(root, 'cylinder', ringMat, [0, 0.01, 0], [0.45, 0.004, 0.45]);
+  let faceKey = '';
+  function drawFace(mouthOpen, blink) {
+    const key = `${Math.round(mouthOpen * 6)}|${blink ? 1 : 0}`;
+    if (key === faceKey) return;
+    faceKey = key;
+    const c = FACE / 2, g = fg;
+    g.setTransform(-1, 0, 0, -1, FACE, FACE);   // the screen shows the canvas turned round
+    g.clearRect(0, 0, FACE, FACE);
+    // glowing ring
+    g.save();
+    g.shadowColor = 'rgba(255, 220, 180, 0.95)'; g.shadowBlur = 16;
+    g.beginPath(); g.arc(c, c, c - 12, 0, Math.PI * 2);
+    g.strokeStyle = '#fff3e4'; g.lineWidth = 7; g.stroke();
+    g.restore();
+    // black glass
+    const grad = g.createRadialGradient(c - 30, c - 40, 10, c, c, c - 14);
+    grad.addColorStop(0, '#1c1f26'); grad.addColorStop(1, '#050608');
+    g.beginPath(); g.arc(c, c, c - 15, 0, Math.PI * 2); g.fillStyle = grad; g.fill();
+    // face, glowing white
+    g.save();
+    g.shadowColor = 'rgba(255,255,255,0.9)'; g.shadowBlur = 10;
+    g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff'; g.lineCap = 'round';
+    // happy eyes ∩ ∩ (or closed lines when blinking)
+    g.lineWidth = 10;
+    for (const x of [c - 48, c + 48]) {
+      g.beginPath();
+      if (blink) { g.moveTo(x - 22, c - 14); g.lineTo(x + 22, c - 14); }
+      else g.arc(x, c - 6, 22, Math.PI * 1.08, Math.PI * 1.92);
+      g.stroke();
+    }
+    // blush lines
+    g.lineWidth = 4; g.globalAlpha = 0.7;
+    for (const x of [c - 58, c + 38]) {
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x + i * 10, c + 14); g.lineTo(x + i * 10, c + 32); g.stroke(); }
+    }
+    g.globalAlpha = 1;
+    // mouth: a smile that opens when talking
+    if (mouthOpen < 0.08) {
+      g.lineWidth = 9;
+      g.beginPath(); g.arc(c, c + 22, 18, Math.PI * 0.2, Math.PI * 0.8); g.stroke();
+    } else {
+      const w = 22 - mouthOpen * 4, h = 6 + mouthOpen * 20;
+      g.beginPath(); g.ellipse(c, c + 36, w, h, 0, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+    faceTex.setSource(faceCanvas);
+  }
+  drawFace(0, false);
+  const faceMat = new pc.StandardMaterial();
+  faceMat.useLighting = false;
+  faceMat.diffuse = new pc.Color(0, 0, 0);
+  faceMat.emissive = new pc.Color(1, 1, 1);
+  faceMat.emissiveMap = faceTex;
+  faceMat.opacityMap = faceTex;
+  faceMat.opacityMapChannel = 'a';
+  faceMat.blendType = pc.BLEND_NORMAL;
+  faceMat.depthWrite = false;
+  faceMat.update();
 
-  // a light just for the robot's layer
-  const light = new pc.Entity('guide-light');
-  light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity: 1.2, layers: [layer.id], castShadows: false });
-  light.setEulerAngles(45, 30, 0);
+  // ---- build Zero (about 0.6 m tall at full size; its front is -Z) ----
+  const root = new pc.Entity('zero');
+  const body = new pc.Entity('zero-body'); root.addChild(body);
+  part(body, 'sphere', mats.shell, [0, 0.34, 0], [0.62, 0.58, 0.58]);                  // shell
+  part(body, 'cylinder', mats.band, [0, 0.215, 0], [0.585, 0.008, 0.585]);              // glowing belt line
+  part(body, 'cylinder', mats.bezel, [0, 0.36, -0.262], [0.44, 0.08, 0.44], [90, 0, 0]); // face bezel
+  part(body, 'plane', faceMat, [0, 0.36, -0.304], [0.41, 1, 0.41], [-90, 0, 0]);      // face screen
+  part(body, 'cylinder', mats.top, [0, 0.598, 0], [0.26, 0.012, 0.26]);                  // top panel
+  const topLed = part(body, 'sphere', mats.led, [0, 0.606, -0.06], [0.03, 0.012, 0.03]);
+  part(body, 'sphere', mats.bezel, [-0.22, 0.56, 0.06], [0.07, 0.07, 0.07]);            // little side knob
+  const wheels = [-1, 1].map((s) => {
+    const w = new pc.Entity('wheel'); w.setLocalPosition(s * 0.27, 0.135, 0.02); root.addChild(w);
+    part(w, 'cylinder', mats.wheel, [0, 0, 0], [0.27, 0.12, 0.27], [0, 0, 90]);
+    part(w, 'cylinder', mats.grille, [s * 0.062, 0, 0], [0.19, 0.008, 0.19], [0, 0, 90]);   // speaker grille
+    return w;
+  });
+  // soft glow on the floor
+  const ringMat = new pc.StandardMaterial();
+  ringMat.diffuse = new pc.Color(0, 0, 0); ringMat.emissive = new pc.Color(0.22, 0.16, 0.1);
+  ringMat.blendType = pc.BLEND_ADDITIVE; ringMat.depthWrite = false; ringMat.update();
+  part(root, 'cylinder', ringMat, [0, 0.005, 0], [0.7, 0.002, 0.6]);
+
+  // speech bubble above Zero, for VR / AR (the page's subtitles can't be seen there)
+  const BW = 1024, BH = 256;
+  const bubbleCanvas = document.createElement('canvas');
+  bubbleCanvas.width = BW; bubbleCanvas.height = BH;
+  const bubbleTex = new pc.Texture(app.graphicsDevice, {
+    width: BW, height: BH, format: pc.PIXELFORMAT_SRGBA8, mipmaps: true,
+    minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR,
+    addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE
+  });
+  const bubbleMat = new pc.StandardMaterial();
+  bubbleMat.useLighting = false; bubbleMat.diffuse = new pc.Color(0, 0, 0);
+  bubbleMat.emissive = new pc.Color(1, 1, 1); bubbleMat.emissiveMap = bubbleTex;
+  bubbleMat.opacityMap = bubbleTex; bubbleMat.opacityMapChannel = 'a';
+  bubbleMat.blendType = pc.BLEND_NORMAL; bubbleMat.depthTest = false; bubbleMat.depthWrite = false;
+  bubbleMat.cull = pc.CULLFACE_NONE; bubbleMat.update();
+  const bubble = part(root, 'plane', bubbleMat, [0, 0.95, 0], [1.1, 1, 1.1 * BH / BW], [-90, 0, 0]);
+  bubble.enabled = false;
+  function drawBubble(text) {
+    const g = bubbleCanvas.getContext('2d');
+    g.setTransform(-1, 0, 0, -1, BW, BH);
+    g.clearRect(0, 0, BW, BH);
+    if (!text) return;
+    g.font = '600 40px system-ui, sans-serif';
+    const words = text.split(' '), lines = [];
+    let line = '';
+    for (const w of words) {
+      const t = line ? line + ' ' + w : w;
+      if (g.measureText(t).width > BW - 120 && line) { lines.push(line); line = w; } else line = t;
+    }
+    if (line) lines.push(line);
+    const shown = lines.slice(0, 4), lh = 48, h = shown.length * lh + 40;
+    const y0 = BH - h - 4;
+    g.fillStyle = 'rgba(15,15,25,0.88)';
+    g.beginPath(); g.roundRect(10, y0, BW - 20, h, 28); g.fill();
+    g.strokeStyle = 'rgba(255,102,0,0.9)'; g.lineWidth = 4; g.stroke();
+    g.fillStyle = '#fff'; g.textBaseline = 'top';
+    shown.forEach((l, i) => g.fillText(l, 50, y0 + 20 + i * lh));
+    bubbleTex.setSource(bubbleCanvas);
+  }
+
+  // a light just for Zero's layer
+  const light = new pc.Entity('zero-light');
+  light.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity: 1.1, layers: [layer.id], castShadows: false });
+  light.setEulerAngles(50, 25, 0);
   app.root.addChild(light);
   root.enabled = false;
   app.root.addChild(root);
 
-  // ---- where to stand: in front of you, a little to the right, on the floor ----
+  // ---- size and where to stand ----
+  // full size next to you in the viewer, VR and life-size AR; small beside the model ("dollhouse")
+  const mini = () => worldScale() < 0.5;
+  const size = () => (mini() ? 0.45 : 1);
   const v1 = new pc.Vec3(), v2 = new pc.Vec3();
   function spotInView() {
     const cam = camera.getPosition();
     const f = camera.forward, r = camera.right;
     v1.set(f.x, 0, f.z); if (v1.lengthSq() < 1e-4) v1.set(0, 0, -1); v1.normalize();
     v2.set(r.x, 0, r.z).normalize();
-    // keep it within view even when the camera looks steeply down
     const pitch = Math.asin(pc.math.clamp(f.y, -1, 1));
-    const dist = pc.math.clamp(1.9 - pitch * 1.2, 1.4, 3.2);
-    return new pc.Vec3(cam.x + v1.x * dist + v2.x * 0.62, floorWorldY() + 0.12, cam.z + v1.z * dist + v2.z * 0.62);
+    const aspect = app.xr?.active ? 1.5 : app.graphicsDevice.width / app.graphicsDevice.height;
+    const narrow = pc.math.clamp((1.2 - aspect) / 0.7, 0, 1);       // 0 = wide screen, 1 = phone held upright
+    let dist = pc.math.clamp(1.7 - pitch * 1.1, 1.3, 3) * (1 + 0.6 * narrow), side = 0.55 - 0.35 * narrow;
+    if (mini()) { dist = 0.8; side = 0.35; }
+    return new pc.Vec3(cam.x + v1.x * dist + v2.x * side, floorWorldY(), cam.z + v1.z * dist + v2.z * side);
   }
 
   // ---- speech ----
@@ -84,8 +207,7 @@ export function createGuide({ app, camera, layer, floorWorldY, button, subtitle,
   function pickVoice() {
     if (!synth) return;
     const want = (state.script?.voice?.lang || 'en-GB').toLowerCase();
-    const voices = synth.getVoices();
-    const en = voices.filter((v) => v.lang?.toLowerCase().startsWith('en'));
+    const en = synth.getVoices().filter((v) => v.lang?.toLowerCase().startsWith('en'));
     const nice = /samantha|daniel|serena|karen|google uk english|google us english|natural|neural|aria|jenny|libby|sonia/i;
     state.voice = en.find((v) => v.lang.toLowerCase() === want && nice.test(v.name))
       || en.find((v) => v.lang.toLowerCase() === want)
@@ -95,20 +217,22 @@ export function createGuide({ app, camera, layer, floorWorldY, button, subtitle,
 
   function showSub(text) {
     clearTimeout(state.subTimer);
+    state.sub = text;
     subtitle.querySelector('span').textContent = text;
     subtitle.hidden = !text;
+    drawBubble(text);
   }
   function stop() {
-    state.sayId = (state.sayId || 0) + 1;   // ignore callbacks from what was playing
+    state.sayId++;
     state.queue = [];
     state.speaking = false;
     if (synth) synth.cancel();
     clearTimeout(state.fallbackTimer);
     showSub('');
   }
-  const readTime = (s) => 600 + s.split(/\s+/).length * 330;   // ms to read a sentence
-  function sayNext(id = state.sayId) {
-    if (id !== state.sayId) return;    // a callback from speech that was interrupted
+  const readTime = (s) => 600 + s.split(/\s+/).length * 330;
+  function sayNext(id) {
+    if (id !== state.sayId) return;
     const s = state.queue.shift();
     if (!s) {
       state.speaking = false;
@@ -117,20 +241,16 @@ export function createGuide({ app, camera, layer, floorWorldY, button, subtitle,
     }
     state.speaking = true;
     showSub(s);
-    if (!synth || state.muted) {
-      // no speech voice: show the subtitle for as long as it would take to say it
-      state.fallbackTimer = setTimeout(() => sayNext(id), readTime(s));
-      return;
-    }
+    if (!synth) { state.fallbackTimer = setTimeout(() => sayNext(id), readTime(s)); return; }
     const u = new SpeechSynthesisUtterance(s);
     if (state.voice) u.voice = state.voice;
     u.lang = state.voice?.lang || state.script?.voice?.lang || 'en-GB';
     u.rate = state.script?.voice?.rate || 1;
-    u.pitch = state.script?.voice?.pitch || 1.05;
+    u.pitch = state.script?.voice?.pitch || 1.15;
     u.onboundary = () => { state.pulse = 1; };
     const started = performance.now();
     u.onend = () => {
-      // some browsers "end" instantly without speaking: keep the subtitle up for reading time
+      // some browsers "end" at once without speaking: keep the subtitle up long enough to read
       const left = readTime(s) * 0.6 - (performance.now() - started);
       if (left > 0) state.fallbackTimer = setTimeout(() => sayNext(id), left); else sayNext(id);
     };
@@ -142,92 +262,109 @@ export function createGuide({ app, camera, layer, floorWorldY, button, subtitle,
   }
   function say(text) {
     stop();
-    state.sayId = (state.sayId || 0) + 1;
-    const id = state.sayId;
     if (!text) return;
-    // one sentence at a time: steadier on phones, and the subtitles follow along
+    const id = state.sayId;
     state.queue = text.match(/[^.!?]+[.!?]*\s*/g)?.map((s) => s.trim()).filter(Boolean) || [text];
     setTimeout(() => sayNext(id), 60);
   }
-
-  function lineFor(stop) {
+  function lineFor(stopInfo) {
     const s = state.script;
-    return s?.stops?.[String(stop.index + 1)] || (stop.text?.trim() ? `${stop.title}. ${stop.text.trim()}` : `This is ${stop.title}.`);
+    return s?.stops?.[String(stopInfo.index + 1)]
+      || (stopInfo.text?.trim() ? `${stopInfo.title}. ${stopInfo.text.trim()}` : `This is ${stopInfo.title}.`);
   }
 
   // ---- public ----
   async function loadScript() {
     if (state.script) return;
-    try { state.script = await (await fetch(scriptUrl)).json(); } catch (e) { console.warn('guide script', e); state.script = {}; }
+    try { state.script = await (await fetch(scriptUrl)).json(); } catch (e) { console.warn('Zero script', e); state.script = {}; }
     pickVoice();
   }
   async function setOn(on) {
     state.on = on;
     button.classList.toggle('active', on);
-    document.body.classList.toggle('guide-on', on);
     button.setAttribute('aria-pressed', on);
+    document.body.classList.toggle('guide-on', on);
+    for (const b of document.querySelectorAll('[data-ar="zero"]')) b.classList.toggle('active', on);
     if (!on) { stop(); root.enabled = false; return; }
-    // speech must start inside the tap on iPhone: say something short right away
-    if (synth) { const u = new SpeechSynthesisUtterance(''); synth.speak(u); }
+    // speech must start inside a tap on iPhone: start an (empty) utterance right away
+    if (synth) synth.speak(new SpeechSynthesisUtterance(''));
     await loadScript();
     root.enabled = true;
     state.appear = 0;
     state.target = spotInView();
     root.setPosition(state.target);
-    state.wave = 2.5;
-    say(state.script.intro || "Hi! I'm Vortex, your guide to the Vortex XR Lab.");
+    state.hop = 1.2;
+    say(state.script.intro || `Hi! I'm ${NAME}, the AI companion of the Vortex XR Lab.`);
   }
   function onStop(stopInfo) {
     if (!state.on) return;
-    state.placeNext = true;          // move next to you once the camera has arrived
+    state.placeNext = true;          // roll over next to you once the camera has arrived
     state.placeDelay = 0.6;
     say(lineFor(stopInfo));
   }
+
+  // VR / AR controllers: A or X = Zero on/off · B or Y = Zero takes you to the next stop
+  function pollXR() {
+    if (!app.xr?.active) return;
+    for (const src of app.xr.input.inputSources) {
+      const gp = src.gamepad;
+      if (!gp?.buttons) continue;
+      for (const [i, act] of [[4, 'toggle'], [5, 'next']]) {
+        const k = `${src.handedness}${i}`;
+        const down = !!gp.buttons[i]?.pressed;
+        if (down && !state.xrButtons[k]) {
+          if (act === 'toggle') setOn(!state.on);
+          else if (state.on) onNext?.();
+        }
+        state.xrButtons[k] = down;
+      }
+    }
+  }
+
   function update(dt) {
+    pollXR();
     if (!state.on) return;
-    const hide = app.xr?.active;     // not in VR / AR sessions (for now)
-    root.enabled = !hide;
-    if (hide) return;
     state.t += dt;
     if (state.placeNext) {
       state.placeDelay -= dt;
       if (state.placeDelay <= 0) { state.placeNext = false; state.target = spotInView(); }
     }
-    // glide to the spot, face the camera
+    // roll to the spot, turn to face you
     const p = root.getPosition();
+    const before = p.clone();
     if (state.target) p.lerp(p, state.target, Math.min(1, dt * 2.5));
     root.setPosition(p);
+    const moved = before.distance(p);
     const cam = camera.getPosition();
     const yaw = Math.atan2(-(cam.x - p.x), -(cam.z - p.z)) * pc.math.RAD_TO_DEG;
-    const cur = root.getEulerAngles().y;
-    let d = ((yaw - cur + 540) % 360) - 180;
-    root.setEulerAngles(0, cur + d * Math.min(1, dt * 5), 0);
-    // pop in, float, sway
+    const d = ((yaw - state.yaw + 540) % 360) - 180;     // keep our own heading (engine angles wrap)
+    state.yaw += d * Math.min(1, dt * 5);
+    root.setEulerAngles(0, state.yaw, 0);
+    // wheels turn as it rolls
+    for (const w of wheels) w.rotateLocal(moved / (0.135 * size()) * pc.math.RAD_TO_DEG, 0, 0);
+    // pop in, little hop when it says hello, bob and tilt while talking
     state.appear = Math.min(1, state.appear + dt * 2.5);
-    const s = 1 - Math.pow(1 - state.appear, 3);
+    const s = (1 - Math.pow(1 - state.appear, 3)) * size();
     root.setLocalScale(s, s, s);
-    bob.setLocalPosition(0, 0.06 * Math.sin(state.t * 2), 0);
-    bob.setLocalEulerAngles(0, 0, 2.5 * Math.sin(state.t * 1.3));
-    // mouth, antenna and chest light follow the voice
+    state.hop = Math.max(0, state.hop - dt);
+    const hop = state.hop > 0 ? Math.abs(Math.sin(state.hop * Math.PI * 2.5)) * 0.06 : 0;
     state.pulse = Math.max(0, state.pulse - dt * 6);
-    const talk = state.speaking ? 0.35 + 0.4 * Math.abs(Math.sin(state.t * 13)) * (0.6 + 0.4 * Math.sin(state.t * 3.7)) + 0.25 * state.pulse : 0;
-    state.mouth += (talk - state.mouth) * Math.min(1, dt * 18);
-    mouth.setLocalScale(0.08 - state.mouth * 0.02, 0.012 + state.mouth * 0.045, 0.01);
-    const glow = state.speaking ? 0.8 + 0.6 * state.mouth : 0.5 + 0.2 * Math.sin(state.t * 2);
-    antBall.setLocalScale(0.045 * (1 + 0.25 * state.mouth), 0.045 * (1 + 0.25 * state.mouth), 0.045 * (1 + 0.25 * state.mouth));
-    chest.setLocalScale(0.04 + 0.08 * (state.speaking ? state.mouth : 0.3), 0.018, 0.005);
-    mats.ant.emissive.set(glow, glow * 0.4, 0); mats.ant.update();
-    // blink
-    const blink = (state.t % 4) < 0.12 ? 0.15 : 1;
-    for (const e of eyes) e.setLocalScale(0.05, 0.05 * blink, 0.02);
-    // wave hello, otherwise small gestures while talking
-    state.wave = Math.max(0, state.wave - dt);
-    arms[1].setLocalEulerAngles(0, 0, state.wave > 0 ? 140 + 25 * Math.sin(state.t * 10) : (state.speaking ? 15 + 10 * Math.sin(state.t * 2.3) : 5));
-    arms[0].setLocalEulerAngles(0, 0, state.speaking ? -15 - 10 * Math.sin(state.t * 1.9) : -5);
+    const talk = state.speaking ? 0.35 + 0.45 * Math.abs(Math.sin(state.t * 12)) * (0.6 + 0.4 * Math.sin(state.t * 3.7)) + 0.2 * state.pulse : 0;
+    state.mouth += (talk - state.mouth) * Math.min(1, dt * 16);
+    body.setLocalPosition(0, hop + 0.008 * Math.sin(state.t * 2.2) + state.mouth * 0.008, 0);
+    body.setLocalEulerAngles(state.speaking ? 3 * Math.sin(state.t * 1.7) : 0, 0, (state.speaking ? 3 : 1.5) * Math.sin(state.t * 1.3));
+    // face
+    const blink = (state.t % 3.6) < 0.13;
+    drawFace(state.mouth, blink);
+    const led = state.speaking ? 1 + state.mouth : 0.6 + 0.3 * Math.sin(state.t * 2);
+    topLed.setLocalScale(0.03 * (0.8 + 0.3 * led), 0.012, 0.03 * (0.8 + 0.3 * led));
+    // speech bubble only in VR / AR
+    bubble.enabled = !!app.xr?.active && !!state.sub;
+    bubble.setLocalScale(1.1 / (mini() ? 0.6 : 1), 1, 1.1 * BH / BW / (mini() ? 0.6 : 1));
   }
 
   button.addEventListener('click', () => setOn(!state.on));
-  subtitle.querySelector('button')?.addEventListener('click', () => { if (state.speaking) { stop(); } });
+  subtitle.querySelector('button')?.addEventListener('click', () => { if (state.speaking) stop(); });
 
   return {
     setOn, onStop, update, say, stop,

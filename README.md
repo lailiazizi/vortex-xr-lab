@@ -37,11 +37,13 @@ Safari on iPhone has no WebXR, so these modes use only the camera and motion sen
 
 On a PC, add `?phonemodes` to the URL to try these with the mouse.
 
-**🤖 Guide (full viewer, PC and phones)**
+**🤖 Zero, our AI companion (full viewer, phones, VR and AR)**
 
-Tap **🤖 Guide** (top right) and Vortex, a small 3D robot, appears in the lab scan, introduces the lab and explains each tour stop as you go (Next / Prev, the tour list, the walkthrough or ▶ Auto in Look around). It talks with the device's own voice, with subtitles; ⏭ skips the current line. The walkthrough waits until it has finished talking.
+Tap **🤖 Zero** (top right) and Zero, the lab's round little AI companion robot, rolls up next to you in the lab scan, introduces the lab and explains each tour stop as you go (Next / Prev, the tour list, the walkthrough or ▶ Auto in Look around). It talks with the device's own voice, with subtitles; ⏭ skips the current line. The walkthrough waits until it has finished talking.
+- **VR (Quest):** A or X turns Zero on/off, B or Y takes you to the next stop, and Zero also talks when you pick a label with the trigger. Its words appear in a speech bubble above it.
+- **AR:** tap **🤖 Zero** in the AR buttons (phones), or A / X on Quest. Next to the small model it is small too; in Life size it is full size.
 - **What it says is in `avatar/script.json`**: `intro`, and `stops` numbered like the tour (1 = first stop). Edit the text there; no code changes needed. The current text is a **draft** built from the tour's own notes and should be replaced with the lab's facts. `voice` sets language, speed and pitch.
-- The robot is made in `avatar.js` from simple shapes (light on phones). It is hidden in VR / AR sessions for now.
+- Zero is built in `avatar.js` from simple shapes and a drawn face (light on phones and Quest).
 
 **🚪 Door portal (`door.html`, any phone, made for iPhone)**
 

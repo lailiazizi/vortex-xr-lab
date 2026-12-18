@@ -1,7 +1,7 @@
 import * as pc from 'playcanvas';
-import { createGuide } from './avatar.js?v=3';
+import { createGuide } from './avatar.js?v=6';
 
-let guide = null;   // the Vortex guide robot (created once the tour is loaded)
+let guide = null;   // Zero, the lab's AI companion (created once the tour is loaded)
 
 // ---------------------------------------------------------------------------
 // Configuration. Every value can be overridden with a URL parameter, e.g.
@@ -563,6 +563,7 @@ ui.arOverlay.addEventListener('click', (e) => {
       ar.lifeSize = !ar.lifeSize; applyArScale();
       b.textContent = ar.lifeSize ? 'Dollhouse' : 'Life size';
       break;
+    case 'zero': guide?.setOn(!guide.on); break;
     case 'exit': app.xr.end(); break;
   }
 });
@@ -886,7 +887,7 @@ app.xr.input.on('select', (src) => {
     placeContent();
   } else if (app.xr.type === pc.XRTYPE_VR) {
     const hit = pickLabel(new pc.Ray(src.getOrigin(), src.getDirection()));
-    if (hit) { activeStop = hit.index; teleportVR(hit); }
+    if (hit) { activeStop = hit.index; teleportVR(hit); guide?.onStop(hit); }
   }
 });
 
@@ -1057,8 +1058,10 @@ async function main() {
   else $('btn-tour').disabled = $('btn-next').disabled = $('btn-prev').disabled = true;
   guide = createGuide({
     app, camera, layer: immediateLayer,
-    floorWorldY: () => holder.getWorldTransform().transformPoint(new pc.Vec3(0, CONFIG.floorY, 0)).y,
-    button: $('guide-btn'), subtitle: $('guide-sub'), scriptUrl: 'avatar/script.json?v=1'
+    floorWorldY: () => (app.xr.active && app.xr.type === pc.XRTYPE_AR && !ar.placed) ? camera.getPosition().y - 1.2 : holder.getWorldTransform().transformPoint(new pc.Vec3(0, CONFIG.floorY, 0)).y,
+    worldScale: () => content.getLocalScale().x,
+    onNext: () => { goToStop(activeStop + 1); walkthrough.t = 0; },
+    button: $('guide-btn'), subtitle: $('guide-sub'), scriptUrl: 'avatar/script.json?v=2'
   });
   $('guide-btn').hidden = false;
 

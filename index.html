@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Vortex XR Lab – Gaussian Splat Viewer</title>
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
   <script type="importmap">
     { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.4/build/playcanvas.mjs" } }
   </script>
@@ -55,9 +55,9 @@
   </div>
   <!-- Door portal: at the lab door, look through it into the scan (phones) -->
   <a id="door-link" href="door.html">🚪 Door portal<span>at the lab door</span></a>
-  <!-- Vortex guide robot (talks you through the tour) -->
-  <button id="guide-btn" title="Guide: a robot explains the lab" aria-pressed="false" hidden>🤖 Guide</button>
-  <div id="guide-sub" hidden><b>Vortex</b><span></span><button title="Skip">⏭</button></div>
+  <!-- Zero, the lab's AI companion (talks you through the tour) -->
+  <button id="guide-btn" title="Zero, our AI companion, explains the lab" aria-pressed="false" hidden>🤖 Zero</button>
+  <div id="guide-sub" hidden><b>Zero</b><span></span><button title="Skip">⏭</button></div>
 
   <!-- UI shown while a phone mode is running -->
   <div id="phone-ui" hidden>
@@ -79,8 +79,8 @@
       <button id="quest-vr-btn" disabled>🥽 Enter VR</button>
       <button id="quest-ar-btn" disabled>📱 Enter AR</button>
     </div>
-    <p><b>VR:</b> stand inside the lab. Left stick: walk · Right stick: turn · Trigger on a label: go there · Right grip: next stop · Left grip: auto walkthrough</p>
-    <p><b>AR:</b> see the lab as a model in your real room. Trigger: place it · Right stick: rotate and resize</p>
+    <p><b>VR:</b> stand inside the lab. Left stick: walk · Right stick: turn · Trigger on a label: go there · Right grip: next stop · Left grip: auto walkthrough · A / X: Zero, our AI companion, on/off · B / Y: Zero takes you to the next stop</p>
+    <p><b>AR:</b> see the lab as a model in your real room. Trigger: place it · Right stick: rotate and resize · A / X: Zero on/off · B / Y: Zero explains the next stop</p>
   </div>
   <div id="xr-note"></div>
   <div id="help">Drag: look around · Right-drag / Shift-drag: pan · Scroll / pinch: zoom · WASD: move · Click a label to visit it</div>
@@ -93,10 +93,10 @@
       <button data-ar="bigger">+</button>
       <button data-ar="rotate">⟳</button>
       <button data-ar="lifesize">Life size</button>
-      <button data-ar="exit">Exit AR</button>
+      <button data-ar="zero">🤖 Zero</button>
     </div>
   </div>
 
-  <script type="module" src="viewer.js?v=12"></script>
+  <script type="module" src="viewer.js?v=13"></script>
 </body>
 </html>

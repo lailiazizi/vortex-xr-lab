@@ -154,3 +154,4 @@ body.phone-mode #guide-sub { bottom: 84px; }@media (min-width: 761px) {
 @media (max-width: 760px) {
   body.guide-on #info { display: none !important; }   /* the guide reads it out instead */
 }
+#ar-controls button.active { background: #ff6600; color: #fff; }
