@@ -28,7 +28,9 @@ const CFG = {
   wall: { left: num('wl', 1.5), right: num('wr', 6.5), bottom: FLOOR_Y - DOOR_Y, top: num('wt', 3.0) + FLOOR_Y - DOOR_Y },
   wallMode: params.get('wall') !== '0',          // ?wall=0 keeps it to the door only
   shift: new pc.Vec3(num('dx', 0), num('dy', 0), num('dz', 0)),   // nudge the scan: right / up / towards you
-  cut: 0.2,                                     // hide splats this close to the wall (door leaf and wall)
+  cut: num('cut', 0.8),                         // hide splats this close to the wall (door leaf and wall), metres
+  minAlpha: num('minalpha', 0.1),                 // hide splats fainter than this (haze, floaters)
+  maxScale: num('maxscale', 0.3),               // hide splats bigger than this (blurry blobs), metres
   anchorSmooth: num('smooth', 0.2),             // how quickly a new sighting of the door moves the anchor
   levelDoor: params.get('level') !== '0',       // keep the door upright (only its turn about the vertical is tracked)
   test: params.get('test')                      // ?test=photo.jpg: PC test, the photo replaces the camera (no world tracking)
@@ -100,14 +102,30 @@ app.root.addChild(camera);
 window.addEventListener('resize', () => app.resizeCanvas());
 
 // Crop: hide the door leaf, the wall and anything on the corridor side, so you see through them.
+// Clean-up: also drop faint splats (haze / floaters) and very large blurry ones.
 const CLIP_GLSL = `
 uniform mat4 uClipMatrix;
+uniform float uMinAlpha;
+uniform float uMaxScale;
 void modifySplatCenter(inout vec3 center) {}
-void modifySplatRotationScale(vec3 originalCenter, vec3 modifiedCenter, inout vec4 rotation, inout vec3 scale) {}
+void modifySplatRotationScale(vec3 originalCenter, vec3 modifiedCenter, inout vec4 rotation, inout vec3 scale) {
+  if (max(scale.x, max(scale.y, scale.z)) > uMaxScale) scale = vec3(0.0);
+}
 void modifySplatColor(vec3 center, inout vec4 color) {
   vec3 p = (uClipMatrix * vec4(center, 1.0)).xyz;
   if (any(greaterThan(abs(p), vec3(1.0)))) color.a = 0.0;
+  if (color.a < uMinAlpha) color.a = 0.0;
 }`;
+// apply the crop / clean-up settings (re-run after changing CFG.cut / minAlpha / maxScale)
+function applyClean() {
+  const s = app.root.findByName('splat');
+  if (!s) return;
+  s.gsplat.setParameter('uClipMatrix', clipMatrix().data);
+  s.gsplat.setParameter('uMinAlpha', CFG.minAlpha);
+  s.gsplat.setParameter('uMaxScale', CFG.maxScale);
+  s.gsplat.workBufferUpdate = pc.WORKBUFFER_UPDATE_ONCE;
+  app.renderNextFrame = true;
+}
 function clipMatrix() {
   // a 30 m box whose front face sits CFG.cut behind the wall, on the lab side
   const L = 15;
@@ -345,8 +363,7 @@ const ready = Promise.all([
     splat.setLocalEulerAngles(0, 0, 180);   // the capture is stored upside down (as in the viewer)
     app.root.addChild(splat);
     splat.gsplat.setWorkBufferModifier({ glsl: CLIP_GLSL });
-    splat.gsplat.setParameter('uClipMatrix', clipMatrix().data);
-    splat.gsplat.workBufferUpdate = pc.WORKBUFFER_UPDATE_ONCE;
+    applyClean();
   }),
   fetch(CFG.targetUrl).then((r) => r.json()).then((t) => {
     state.target = t;
@@ -405,4 +422,4 @@ ui.start.addEventListener('click', () => {
 });
 
 // debugging / testing handle
-window.door = { app, camera, state, CFG, doorToScan, onImage, onCamera, worldToScanPoint };
+window.door = { app, camera, state, CFG, doorToScan, onImage, onCamera, worldToScanPoint, applyClean };
