@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { createGuide } from './avatar.js?v=9';
+import { createGuide } from './avatar.js?v=10';
 
 let guide = null;   // Zero, the lab's AI companion (created once the tour is loaded)
 
@@ -822,6 +822,7 @@ walkBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 // ---------------------------------------------------------------------------
 function enterXR(type) {
   if (app.xr.active) return;
+  guide?.unlock();   // let Zero talk in the headset (sound must start from a tap)
   if (type === pc.XRTYPE_AR) app.xr.domOverlay.root = ui.arOverlay;
   const space = type === pc.XRTYPE_VR ? pc.XRSPACE_LOCALFLOOR : pc.XRSPACE_LOCAL;
   app.xr.start(camera.camera, type, space, {
@@ -1057,7 +1058,7 @@ async function main() {
   if (settings?.annotations?.length) createStops(settings.annotations);
   else $('btn-tour').disabled = $('btn-next').disabled = $('btn-prev').disabled = true;
   guide = createGuide({
-    app, camera, layer: immediateLayer,
+    app, camera, layer: immediateLayer, flying: true,
     floorWorldY: () => (app.xr.active && app.xr.type === pc.XRTYPE_AR && !ar.placed) ? camera.getPosition().y - 1.2 : holder.getWorldTransform().transformPoint(new pc.Vec3(0, CONFIG.floorY, 0)).y,
     worldScale: () => content.getLocalScale().x,
     onNext: () => { goToStop(activeStop + 1); walkthrough.t = 0; },

@@ -1,2 +1,7 @@
 .claude/
 door/test/
+
+# Kokoro voice tool (local only)
+.venv-voice/
+tools/kokoro/
+tools/voice-samples/

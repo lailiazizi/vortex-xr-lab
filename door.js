@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { createGuide } from './avatar.js?v=9';
+import { createGuide } from './avatar.js?v=10';
 
 // ---------------------------------------------------------------------------
 // Door portal (8th Wall): the phone recognises the artwork on the Vortex XR Lab door and

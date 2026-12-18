@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
 // Zero, the Vortex XR Lab's AI companion: a round little robot (white shell, black face
-// screen with a glowing ring and a happy face, two side wheels) that rolls up next to you in
-// the lab scan, faces you and talks you through the tour, with the device's own voice and
+// screen with a glowing ring and a happy face, little jets, or two side wheels) that flies up next to
+// you in the lab scan, faces you and talks you through the tour, with its own recorded voice
+// (avatar/voice/, made with tools/make-voice.py; the device's voice for anything not recorded) and
 // subtitles. Works in the normal viewer, on phones, in VR (Quest) and in AR.
 // The words come from avatar/script.json, so the script can be changed without touching code.
 // Built from simple shapes and a drawn face so it stays light on phones.
@@ -19,7 +20,7 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     on: false, script: null, voice: null,
     speaking: false, queue: [], mouth: 0, pulse: 0, t: 0, sayId: 0,
     target: null, placeNext: false, placeDelay: 0, appear: 0, hop: 0,
-    sub: '', xrButtons: {}, yaw: 0, lean: 0
+    sub: '', xrButtons: {}, yaw: 0, lean: 0, wander: 0
   };
 
   // ---- materials ----
@@ -205,7 +206,7 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
   // full size next to you in the viewer, VR and life-size AR; small beside the model ("dollhouse")
   const mini = () => worldScale() < 0.5;
   const size = () => (mini() ? 0.45 : 1);
-  const v1 = new pc.Vec3(), v2 = new pc.Vec3();
+  const v1 = new pc.Vec3(), v2 = new pc.Vec3(), wanderTo = new pc.Vec3();
   function spotInView() {
     const cam = camera.getPosition();
     const f = camera.forward, r = camera.right;
@@ -216,7 +217,8 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     const narrow = pc.math.clamp((1.2 - aspect) / 0.7, 0, 1);       // 0 = wide screen, 1 = phone held upright
     let dist = pc.math.clamp(1.7 - pitch * 1.1, 1.3, 3) * (1 + 0.6 * narrow), side = 0.55 - 0.35 * narrow;
     if (mini()) { dist = 0.8; side = 0.35; }
-    return new pc.Vec3(cam.x + v1.x * dist + v2.x * side, floorWorldY(), cam.z + v1.z * dist + v2.z * side);
+    const lift = flying ? 0.75 * size() : 0;     // flying: hover about chest height
+    return new pc.Vec3(cam.x + v1.x * dist + v2.x * side, floorWorldY() + lift, cam.z + v1.z * dist + v2.z * side);
   }
 
   // ---- speech ----
@@ -246,6 +248,7 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     state.queue = [];
     state.speaking = false;
     if (synth) synth.cancel();
+    if (state.clip) { try { state.clip.onended = null; state.clip.stop(); } catch (e) { /* already stopped */ } state.clip = null; }
     clearTimeout(state.fallbackTimer);
     showSub('');
   }
@@ -260,6 +263,10 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     }
     state.speaking = true;
     showSub(s);
+    if (recorded(s)) { playRecorded(s, id); return; }
+    speakDevice(s, id);
+  }
+  function speakDevice(s, id) {
     if (!synth) { state.fallbackTimer = setTimeout(() => sayNext(id), readTime(s)); return; }
     const u = new SpeechSynthesisUtterance(s);
     if (state.voice) u.voice = state.voice;
@@ -284,6 +291,7 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     if (!text) return;
     const id = state.sayId;
     state.queue = text.match(/[^.!?]+[.!?]*\s*/g)?.map((s) => s.trim()).filter(Boolean) || [text];
+    for (const s of state.queue) if (recorded(s)) clip(s);   // start loading the recordings now
     const wait = chirp(sound);   // a little robot chirp, then the words
     state.pulse = 1;
     setTimeout(() => sayNext(id), 60 + wait);
@@ -323,6 +331,42 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     }
     return notes.reduce((s, n) => s + n[2] + 30, 0);
   }
+  // ---- Zero's own recorded voice (avatar/voice/, made with tools/make-voice.py) ----
+  const voiceBase = new URL('voice/', new URL(scriptUrl, location.href));
+  const clips = new Map();
+  const recorded = (s) => !!(audio && state.voiceFiles?.[s]);
+  function clip(s) {
+    if (!clips.has(s)) {
+      clips.set(s, fetch(new URL(state.voiceFiles[s], voiceBase)).then((r) => r.arrayBuffer())
+        .then((b) => new Promise((ok, no) => audio.decodeAudioData(b, ok, no))));
+    }
+    return clips.get(s);
+  }
+  async function playRecorded(s, id) {
+    let buf = null;
+    try { buf = await clip(s); } catch (e) { console.warn('Zero voice', s, e); }
+    if (id !== state.sayId) return;
+    if (!buf) { speakDevice(s, id); return; }
+    if (!state.analyser) {
+      state.analyser = audio.createAnalyser(); state.analyser.fftSize = 512;
+      state.level = new Float32Array(state.analyser.fftSize);
+      state.analyser.connect(audio.destination);
+    }
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    src.connect(state.analyser);
+    src.onended = () => { if (state.clip === src) state.clip = null; sayNext(id); };
+    state.clip = src;
+    src.start();
+  }
+  function voiceLevel() {          // 0..1 loudness of the recording playing now (moves the mouth)
+    if (!state.clip || !state.analyser) return -1;
+    state.analyser.getFloatTimeDomainData(state.level);
+    let sum = 0;
+    for (const v of state.level) sum += v * v;
+    return Math.min(1, Math.sqrt(sum / state.level.length) * 5);
+  }
+
   function lineFor(stopInfo) {
     const s = state.script;
     return s?.stops?.[String(stopInfo.index + 1)]
@@ -333,6 +377,8 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
   async function loadScript() {
     if (state.script) return;
     try { state.script = await (await fetch(scriptUrl)).json(); } catch (e) { console.warn('Zero script', e); state.script = {}; }
+    try { state.voiceFiles = (await (await fetch(new URL('manifest.json', voiceBase), { cache: 'no-cache' })).json()).lines; }
+    catch (e) { state.voiceFiles = null; }   // no recordings: the device voice speaks
     pickVoice();
   }
   async function setOn(on) {
@@ -390,7 +436,11 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     // roll to the spot, turn to face you
     const p = root.getPosition();
     const before = p.clone();
-    if (state.target) p.lerp(p, state.target, Math.min(1, dt * (flying ? 1.3 : 2.5)));
+    // flying: drift around in slow loops; much less while talking
+    state.wander += ((flying ? (state.speaking ? 0.2 : 1) : 0) - state.wander) * Math.min(1, dt * 0.8);
+    const t = state.t, w = state.wander * size();
+    wanderTo.set(Math.sin(t * 0.53) * 0.45 * w, (Math.sin(t * 0.91) * 0.12 + Math.sin(t * 0.31) * 0.08) * w, Math.cos(t * 0.37) * 0.3 * w);
+    if (state.target) p.lerp(p, wanderTo.add(state.target), Math.min(1, dt * (flying ? 1.3 : 2.5)));
     root.setPosition(p);
     const moved = before.distance(p);
     const cam = camera.getPosition();
@@ -407,7 +457,8 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     state.hop = Math.max(0, state.hop - dt);
     const hop = state.hop > 0 ? Math.abs(Math.sin(state.hop * Math.PI * 2.5)) * 0.06 : 0;
     state.pulse = Math.max(0, state.pulse - dt * 6);
-    const talk = state.speaking ? 0.35 + 0.45 * Math.abs(Math.sin(state.t * 12)) * (0.6 + 0.4 * Math.sin(state.t * 3.7)) + 0.2 * state.pulse : 0;
+    const lvl = voiceLevel();
+    const talk = lvl >= 0 ? 0.15 + lvl : state.speaking ? 0.35 + 0.45 * Math.abs(Math.sin(state.t * 12)) * (0.6 + 0.4 * Math.sin(state.t * 3.7)) + 0.2 * state.pulse : 0;
     state.mouth += (talk - state.mouth) * Math.min(1, dt * 16);
     const speed = moved / Math.max(dt, 1e-3);
     state.lean += (Math.min(speed * 12, 25) - state.lean) * Math.min(1, dt * 4);   // lean into the flight
