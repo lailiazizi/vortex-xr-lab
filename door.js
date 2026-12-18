@@ -31,22 +31,9 @@ const CFG = {
   cut: 0.2,                                     // hide splats this close to the wall (door leaf and wall)
   anchorSmooth: num('smooth', 0.2),             // how quickly a new sighting of the door moves the anchor
   levelDoor: params.get('level') !== '0',       // keep the door upright (only its turn about the vertical is tracked)
-  test: params.get('test'),                     // ?test=photo.jpg: PC test, the photo replaces the camera (no world tracking)
-  debug: params.has('debug') || params.has('test')   // show what the tracker is doing
+  test: params.get('test')                      // ?test=photo.jpg: PC test, the photo replaces the camera (no world tracking)
 };
 
-// ---- debug readout ----
-const dbg = { lines: {}, el: null };
-function debug(key, val) {
-  if (!CFG.debug) return;
-  if (!dbg.el) {
-    dbg.el = document.createElement('pre');
-    dbg.el.style.cssText = 'position:fixed;left:6px;top:6px;z-index:20;margin:0;font:11px/1.35 monospace;color:#0f0;background:rgba(0,0,0,.6);padding:4px 6px;pointer-events:none;max-width:95vw;white-space:pre-wrap';
-    document.body.appendChild(dbg.el);
-  }
-  dbg.lines[key] = val;
-  dbg.el.textContent = Object.entries(dbg.lines).map(([k, v]) => `${k}: ${v}`).join('\n');
-}
 
 // PC test: give 8th Wall a still photo as its "camera"
 if (CFG.test) {
@@ -314,16 +301,13 @@ function doorModule() {
       const r = processCpuResult.reality;
       if (!r || !r.intrinsics || !r.position || !r.rotation) return;
       state.tracking = r.trackingStatus || state.tracking;
-      debug('tracking', state.tracking + ' ' + (r.trackingReason || '') + ' · frames ' + (++dbg.frames || (dbg.frames = 1)));
       onCamera({ position: r.position, rotation: r.rotation, fovY: 2 * Math.atan(1 / r.intrinsics[5]) * pc.math.RAD_TO_DEG });
     },
     onCameraStatusChange: ({ status }) => {
-      debug('camera', status);
       if (status === 'failed') failStart('The camera is needed to see the door. Allow it in Settings › Safari › Camera and try again.');
     },
     onException: (e) => {
       console.error('8th Wall', e);
-      debug('error', JSON.stringify(e?.message || e));
       try { window.XR8.stop(); } catch (_) { /* already stopped */ }
       if (e?.type === 'permission') {
         failStart(e.permission === 'camera'
@@ -335,11 +319,9 @@ function doorModule() {
       }
     },
     listeners: [
-      { event: 'reality.imageloading', process: ({ detail }) => debug('target', 'loading ' + JSON.stringify(detail?.imageTargets?.map?.((t) => t.name) ?? detail)) },
-      { event: 'reality.imagescanning', process: ({ detail }) => debug('target', 'scanning for ' + JSON.stringify(detail?.imageTargets?.map?.((t) => t.name) ?? detail)) },
-      { event: 'reality.imagefound', process: ({ detail }) => { debug('door', 'FOUND scale ' + (+detail.scale).toFixed(3)); onImage('found', detail); } },
-      { event: 'reality.imageupdated', process: ({ detail }) => { debug('door', 'tracking ' + [detail.position.x, detail.position.y, detail.position.z].map((n) => n.toFixed(2)).join(',')); onImage('updated', detail); } },
-      { event: 'reality.imagelost', process: ({ detail }) => { debug('door', 'lost'); onImage('lost', detail); } },
+      { event: 'reality.imagefound', process: ({ detail }) => onImage('found', detail) },
+      { event: 'reality.imageupdated', process: ({ detail }) => onImage('updated', detail) },
+      { event: 'reality.imagelost', process: ({ detail }) => onImage('lost', detail) },
       { event: 'reality.trackingstatus', process: ({ detail }) => { state.tracking = detail.status; } }
     ]
   };
@@ -411,7 +393,6 @@ ui.start.addEventListener('click', () => {
       XR8.XrController.pipelineModule(),
       doorModule()
     ]);
-    debug('engine', 'run');
     XR8.run(CFG.test ? { canvas: ui.xr, allowedDevices: XR8.XrConfig.device().ANY } : { canvas: ui.xr });
   } catch (e) {
     console.error(e);
