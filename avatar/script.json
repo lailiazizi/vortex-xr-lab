@@ -1,0 +1,20 @@
+{
+  "_note": "DRAFT placeholder script for the Vortex guide robot. Replace the text with the lab's own facts. 'stops' are numbered like the tour stops (1 = first stop).",
+  "voice": { "lang": "en-GB", "rate": 1, "pitch": 1.05 },
+  "intro": "Hi! I'm Vortex, your guide to the Vortex XR Lab. In this lab, we bring extended reality and artificial intelligence into teaching and learning. Press next, or start the walkthrough, and I'll show you around.",
+  "stops": {
+    "1": "This is XR AI Psychotherapy, a project with the School of Liberal Arts and Science that brings extended reality and AI together for psychotherapy.",
+    "2": "Here is the Apple Vision Pro, one of the mixed reality headsets in our lab.",
+    "3": "These are Meta's smart glasses, showing how AI and augmented reality can fit into everyday eyewear.",
+    "4": "The School of Bioscience uses 3D Organon in virtual reality, so students can explore human anatomy in three dimensions.",
+    "5": "Students of the Master of Business and Management use our XR production stage for their final assessment.",
+    "6": "This is our green screen studio, used for filming and virtual production.",
+    "7": "The large LED screen is a backdrop for virtual production.",
+    "8": "Welcome to the XR production stage, where people and virtual worlds are filmed together in real time.",
+    "9": "This is the control panel of the XR production stage, powered by Korad and Zero Density.",
+    "10": "This touch screen runs our AI companion.",
+    "11": "Here is another AI companion station.",
+    "12": "And this is our collection of headsets: twenty Meta Quest 3S, ten Meta Quest 3, twenty Meta Quest 2, six Apple Vision Pro, four HoloLens, six AR glasses, two Galaxy XR and ten Pico 4."
+  },
+  "outro": "That's the tour of the Vortex XR Lab. Thank you for visiting!"
+}

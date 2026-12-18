@@ -1,4 +1,7 @@
 import * as pc from 'playcanvas';
+import { createGuide } from './avatar.js?v=3';
+
+let guide = null;   // the Vortex guide robot (created once the tour is loaded)
 
 // ---------------------------------------------------------------------------
 // Configuration. Every value can be overridden with a URL parameter, e.g.
@@ -369,6 +372,7 @@ function goToStop(i) {
     else setOrbitFromPose(new pc.Vec3().add2(s.position, new pc.Vec3(0.8, 0.5, 0.8)), s.position, false);
     showInfo(s);
   }
+  guide?.onStop(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -637,6 +641,7 @@ function phoneGoTo(stop) {
   phone.hintTimer && clearTimeout(phone.hintTimer);
   setPhoneHint(`${stop.index + 1}. ${stop.title}`);
   phone.hintTimer = setTimeout(() => setPhoneHint(defaultHint()), 3500);
+  guide?.onStop(stop);
 }
 
 const phoneUi = {
@@ -963,6 +968,8 @@ function updateWalkthrough(dt) {
   if (!walkthrough.on) return;
   if (app.xr.active && app.xr.type !== pc.XRTYPE_VR) return;   // not in AR
   walkthrough.t += dt;
+  // wait for the guide to finish talking about this stop
+  if (guide?.speaking) walkthrough.t = Math.min(walkthrough.t, WALK_SECONDS - 2);
   if (walkthrough.t >= WALK_SECONDS) walkNext();
 }
 $('btn-walk').addEventListener('click', () => setWalkthrough(!walkthrough.on));
@@ -1048,6 +1055,12 @@ async function main() {
   }
   if (settings?.annotations?.length) createStops(settings.annotations);
   else $('btn-tour').disabled = $('btn-next').disabled = $('btn-prev').disabled = true;
+  guide = createGuide({
+    app, camera, layer: immediateLayer,
+    floorWorldY: () => holder.getWorldTransform().transformPoint(new pc.Vec3(0, CONFIG.floorY, 0)).y,
+    button: $('guide-btn'), subtitle: $('guide-sub'), scriptUrl: 'avatar/script.json?v=1'
+  });
+  $('guide-btn').hidden = false;
 
   ui.loading.classList.add('done');
   if (isQuest && !app.xr.active) questPanel.hidden = false;
@@ -1065,6 +1078,7 @@ app.on('update', (dt) => {
     updateAR(dt);
   }
   updateWalkthrough(dt);
+  guide?.update(dt);
   updateClip();
   updateLabels();
 });
@@ -1077,6 +1091,6 @@ main().catch((err) => {
 
 // handy for debugging from the console
 window.viewer = {
-  app, camera, rig, content, holder, CONFIG, stops, goToStop, ar, setClip, clipBox,
+  app, camera, rig, content, holder, CONFIG, stops, goToStop, ar, setClip, clipBox, get guide() { return guide; },
   setView: (pos, target) => setOrbitFromPose(new pc.Vec3(...pos), new pc.Vec3(...target), true)
 };

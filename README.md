@@ -37,6 +37,12 @@ Safari on iPhone has no WebXR, so these modes use only the camera and motion sen
 
 On a PC, add `?phonemodes` to the URL to try these with the mouse.
 
+**🤖 Guide (full viewer, PC and phones)**
+
+Tap **🤖 Guide** (top right) and Vortex, a small 3D robot, appears in the lab scan, introduces the lab and explains each tour stop as you go (Next / Prev, the tour list, the walkthrough or ▶ Auto in Look around). It talks with the device's own voice, with subtitles; ⏭ skips the current line. The walkthrough waits until it has finished talking.
+- **What it says is in `avatar/script.json`**: `intro`, and `stops` numbered like the tour (1 = first stop). Edit the text there; no code changes needed. The current text is a **draft** built from the tour's own notes and should be replaced with the lab's facts. `voice` sets language, speed and pitch.
+- The robot is made in `avatar.js` from simple shapes (light on phones). It is hidden in VR / AR sessions for now.
+
 **🚪 Door portal (`door.html`, any phone, made for iPhone)**
 
 Stand in the corridor 2–3 m from the lab door (EG.10) and point the phone at it. The phone recognises the door artwork and **anchors** the lab scan to the real door. The door opens, the opening grows until the whole wall is see-through, and you can then **walk along the corridor** and keep seeing the lab through the wall, locked in place. Looking at the door again re-aligns it.
