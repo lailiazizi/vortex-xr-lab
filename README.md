@@ -43,6 +43,7 @@ Tap **🤖 Zero** (top right) and Zero, the lab's round little AI companion robo
 - **VR (Quest):** A or X turns Zero on/off, B or Y takes you to the next stop, and Zero also talks when you pick a label with the trigger. Its words appear in a speech bubble above it.
 - **AR:** tap **🤖 Zero** in the AR buttons (phones), or A / X on Quest. Next to the small model it is small too; in Life size it is full size.
 - **What it says is in `avatar/script.json`**: `intro`, and `stops` numbered like the tour (1 = first stop). Edit the text there; no code changes needed. The current text is a **draft** built from the tour's own notes and should be replaced with the lab's facts. `voice` sets language, speed and pitch.
+- **Door portal:** once the wall has opened, Zero (flying, with little jets instead of wheels) flies out of the lab through the door, hovers in front of it and says the `door` line of the script. **🤖 Zero** (top right) turns it off/on; `door.html?zero=0` leaves it out.
 - Zero is built in `avatar.js` from simple shapes and a drawn face (light on phones and Quest).
 
 **🚪 Door portal (`door.html`, any phone, made for iPhone)**

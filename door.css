@@ -54,3 +54,21 @@ button:disabled { background: #555; cursor: default; }
   position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); width: 92%;
   text-align: center; font-size: 14px; text-shadow: 0 1px 4px #000; pointer-events: none;
 }
+
+/* ---- Zero, the AI companion ---- */
+#zero-btn {
+  position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 30;
+  font: 600 15px system-ui, sans-serif; color: #fff; padding: 8px 14px; border-radius: 999px;
+  background: rgba(20, 20, 30, .8); border: 2px solid #f60;
+}
+#zero-btn.active { background: #f60; }
+#zero-btn[hidden], #guide-sub[hidden] { display: none !important; }
+#guide-sub {
+  position: fixed; left: 50%; bottom: calc(44px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
+  width: max-content; max-width: min(92vw, 560px);
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255, 102, 0, .7);
+  background: rgba(15, 15, 25, .85); color: #fff; font: 15px/1.35 system-ui, sans-serif;
+}
+#guide-sub b { color: #ff8a33; flex: none; align-self: flex-start; }
+#guide-sub button { flex: none; padding: 4px 8px; font-size: 13px; color: #fff; background: rgba(255,255,255,.12); border: 0; border-radius: 8px; }

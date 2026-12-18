@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { createGuide } from './avatar.js?v=7';
 
 // ---------------------------------------------------------------------------
 // Door portal (8th Wall): the phone recognises the artwork on the Vortex XR Lab door and
@@ -33,7 +34,8 @@ const CFG = {
   maxScale: num('maxscale', 0.3),               // hide splats bigger than this (blurry blobs), metres
   anchorSmooth: num('smooth', 0.2),             // how quickly a new sighting of the door moves the anchor
   levelDoor: params.get('level') !== '0',       // keep the door upright (only its turn about the vertical is tracked)
-  test: params.get('test')                      // ?test=photo.jpg: PC test, the photo replaces the camera (no world tracking)
+  test: params.get('test'),                     // ?test=photo.jpg: PC test, the photo replaces the camera (no world tracking)
+  zero: params.get('zero') !== '0'              // ?zero=0: no Zero
 };
 
 
@@ -279,11 +281,37 @@ app.on('update', (dt) => {
     setClipPath('polygon(0 0, 0 0, 0 0)');
     ui.framePoly.setAttribute('points', '');
   }
+  updateZero(dt);
   ui.status.textContent = state.tracking !== 'NORMAL'
     ? 'Move the phone slowly so it can follow the room…'
     : (!state.seeing && performance.now() - state.lastSeen > 20000 ? 'Look back at the door now and then to keep the lab lined up.' : '');
   app.renderNextFrame = true;
 });
+
+// ---------------------------------------------------------------------------
+// Zero, the lab's AI companion: once the wall has opened it flies out of the lab through the
+// door and hovers in front of the wall, to the right of the door, and welcomes you.
+// (It is drawn with the lab, so it shows inside the opening.)
+// ---------------------------------------------------------------------------
+const inDoor = (x, y, z) => doorToScan.transformPoint(new pc.Vec3(x, y, z));
+const ZERO_Y = CFG.wall.bottom + 0.85;   // its base, 0.85 m above the floor
+const zero = CFG.zero ? createGuide({
+  app, camera, layer: app.scene.layers.getLayerByName('Immediate'),
+  flying: true, introKey: 'door',
+  homeSpot: () => CFG.wallMode ? inDoor(0.4, ZERO_Y, 0.3) : inDoor(0, ZERO_Y, 0.5),   // in front of the door, a little to the right
+  appearFrom: () => inDoor(0, ZERO_Y, -3),
+  button: $('zero-btn'), subtitle: $('guide-sub'), scriptUrl: 'avatar/script.json?v=3'
+}) : null;
+let zeroCalled = false;
+function updateZero(dt) {
+  if (!zero) return;
+  if (!zeroCalled && state.open >= (CFG.wallMode ? 1.25 : 0.9)) {
+    zeroCalled = true;
+    $('zero-btn').hidden = false;
+    zero.setOn(true);
+  }
+  zero.update(dt);
+}
 
 // ---------------------------------------------------------------------------
 // 8th Wall
@@ -398,6 +426,7 @@ ui.start.addEventListener('click', () => {
   for (const E of [window.DeviceMotionEvent, window.DeviceOrientationEvent]) {
     if (E && typeof E.requestPermission === 'function') E.requestPermission().catch(() => {});
   }
+  zero?.unlock();   // iPhone: allow Zero to talk later
   const XR8 = window.XR8;
   try {
     XR8.XrController.configure({
@@ -422,4 +451,4 @@ ui.start.addEventListener('click', () => {
 });
 
 // debugging / testing handle
-window.door = { app, camera, state, CFG, doorToScan, onImage, onCamera, worldToScanPoint, applyClean };
+window.door = { app, camera, state, CFG, doorToScan, onImage, onCamera, worldToScanPoint, applyClean, zero };

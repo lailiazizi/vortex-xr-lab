@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Vortex XR Lab – Door Portal</title>
-  <link rel="stylesheet" href="door.css?v=2">
+  <link rel="stylesheet" href="door.css?v=3">
   <script type="importmap">
     { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.4/build/playcanvas.mjs" } }
   </script>
@@ -32,7 +32,9 @@
     <p>Point your camera at the lab door</p>
   </div>
   <div id="status"></div>
+  <button id="zero-btn" title="Zero, our AI companion" aria-pressed="false" hidden>🤖 Zero</button>
+  <div id="guide-sub" hidden><b>Zero</b><span></span><button title="Skip">⏭</button></div>
   <div id="credit">AR by the 8th Wall engine · Niantic Spatial</div>
 </body>
-<script type="module" src="door.js?v=7"></script>
+<script type="module" src="door.js?v=10"></script>
 </html>

@@ -8,13 +8,18 @@
 // ---------------------------------------------------------------------------
 import * as pc from 'playcanvas';
 
-export function createGuide({ app, camera, layer, floorWorldY, worldScale, button, subtitle, scriptUrl, onNext }) {
+export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldScale = () => 1, button, subtitle, scriptUrl, onNext,
+  flying = false,          // hover with little jets instead of rolling on wheels
+  homeSpot = null,         // () => Vec3: a fixed place to stay (otherwise: next to you, in view)
+  appearFrom = null,       // () => Vec3: where it comes from when it appears
+  introKey = 'intro'       // which line of the script to say first
+}) {
   const NAME = 'Zero';
   const state = {
     on: false, script: null, voice: null,
     speaking: false, queue: [], mouth: 0, pulse: 0, t: 0, sayId: 0,
     target: null, placeNext: false, placeDelay: 0, appear: 0, hop: 0,
-    sub: '', xrButtons: {}, yaw: 0
+    sub: '', xrButtons: {}, yaw: 0, lean: 0
   };
 
   // ---- materials ----
@@ -124,17 +129,29 @@ export function createGuide({ app, camera, layer, floorWorldY, worldScale, butto
   part(body, 'cylinder', mats.top, [0, 0.598, 0], [0.26, 0.012, 0.26]);                  // top panel
   const topLed = part(body, 'sphere', mats.led, [0, 0.606, -0.06], [0.03, 0.012, 0.03]);
   part(body, 'sphere', mats.bezel, [-0.22, 0.56, 0.06], [0.07, 0.07, 0.07]);            // little side knob
-  const wheels = [-1, 1].map((s) => {
+  const wheels = flying ? [] : [-1, 1].map((s) => {
     const w = new pc.Entity('wheel'); w.setLocalPosition(s * 0.27, 0.135, 0.02); root.addChild(w);
     part(w, 'cylinder', mats.wheel, [0, 0, 0], [0.27, 0.12, 0.27], [0, 0, 90]);
     part(w, 'cylinder', mats.grille, [s * 0.062, 0, 0], [0.19, 0.008, 0.19], [0, 0, 90]);   // speaker grille
     return w;
   });
-  // soft glow on the floor
+  // flying: glowing jet pods at the sides and a jet underneath
+  const jets = [];
+  if (flying) {
+    const jetMat = mat(0.55, 0.85, 1, { glow: 2 });
+    for (const s of [-1, 1]) {
+      const pod = new pc.Entity('pod'); pod.setLocalPosition(s * 0.3, 0.3, 0.02); body.addChild(pod);
+      part(pod, 'cylinder', mats.wheel, [0, 0, 0], [0.16, 0.09, 0.16], [0, 0, 90]);
+      jets.push(part(pod, 'cylinder', jetMat, [s * 0.047, 0, 0], [0.11, 0.006, 0.11], [0, 0, 90]));
+    }
+    part(body, 'cylinder', mats.bezel, [0, 0.07, 0], [0.2, 0.03, 0.2]);
+    jets.push(part(body, 'cylinder', jetMat, [0, 0.052, 0], [0.15, 0.008, 0.15]));
+  }
+  // soft glow on the floor (not when flying)
   const ringMat = new pc.StandardMaterial();
   ringMat.diffuse = new pc.Color(0, 0, 0); ringMat.emissive = new pc.Color(0.22, 0.16, 0.1);
   ringMat.blendType = pc.BLEND_ADDITIVE; ringMat.depthWrite = false; ringMat.update();
-  part(root, 'cylinder', ringMat, [0, 0.005, 0], [0.7, 0.002, 0.6]);
+  if (!flying) part(root, 'cylinder', ringMat, [0, 0.005, 0], [0.7, 0.002, 0.6]);
 
   // speech bubble above Zero, for VR / AR (the page's subtitles can't be seen there)
   const BW = 1024, BH = 256;
@@ -281,8 +298,8 @@ export function createGuide({ app, camera, layer, floorWorldY, worldScale, butto
   }
   async function setOn(on) {
     state.on = on;
-    button.classList.toggle('active', on);
-    button.setAttribute('aria-pressed', on);
+    button?.classList.toggle('active', on);
+    button?.setAttribute('aria-pressed', on);
     document.body.classList.toggle('guide-on', on);
     for (const b of document.querySelectorAll('[data-ar="zero"]')) b.classList.toggle('active', on);
     if (!on) { stop(); root.enabled = false; return; }
@@ -291,10 +308,10 @@ export function createGuide({ app, camera, layer, floorWorldY, worldScale, butto
     await loadScript();
     root.enabled = true;
     state.appear = 0;
-    state.target = spotInView();
-    root.setPosition(state.target);
+    state.target = homeSpot ? homeSpot() : spotInView();
+    root.setPosition(appearFrom ? appearFrom() : state.target);
     state.hop = 1.2;
-    say(state.script.intro || `Hi! I'm ${NAME}, the AI companion of the Vortex XR Lab.`);
+    say(state.script[introKey] || state.script.intro || `Hi! I'm ${NAME}, the AI companion of the Vortex XR Lab.`);
   }
   function onStop(stopInfo) {
     if (!state.on) return;
@@ -329,10 +346,11 @@ export function createGuide({ app, camera, layer, floorWorldY, worldScale, butto
       state.placeDelay -= dt;
       if (state.placeDelay <= 0) { state.placeNext = false; state.target = spotInView(); }
     }
+    if (homeSpot) state.target = homeSpot();
     // roll to the spot, turn to face you
     const p = root.getPosition();
     const before = p.clone();
-    if (state.target) p.lerp(p, state.target, Math.min(1, dt * 2.5));
+    if (state.target) p.lerp(p, state.target, Math.min(1, dt * (flying ? 1.3 : 2.5)));
     root.setPosition(p);
     const moved = before.distance(p);
     const cam = camera.getPosition();
@@ -351,8 +369,12 @@ export function createGuide({ app, camera, layer, floorWorldY, worldScale, butto
     state.pulse = Math.max(0, state.pulse - dt * 6);
     const talk = state.speaking ? 0.35 + 0.45 * Math.abs(Math.sin(state.t * 12)) * (0.6 + 0.4 * Math.sin(state.t * 3.7)) + 0.2 * state.pulse : 0;
     state.mouth += (talk - state.mouth) * Math.min(1, dt * 16);
-    body.setLocalPosition(0, hop + 0.008 * Math.sin(state.t * 2.2) + state.mouth * 0.008, 0);
-    body.setLocalEulerAngles(state.speaking ? 3 * Math.sin(state.t * 1.7) : 0, 0, (state.speaking ? 3 : 1.5) * Math.sin(state.t * 1.3));
+    const speed = moved / Math.max(dt, 1e-3);
+    state.lean += (Math.min(speed * 12, 25) - state.lean) * Math.min(1, dt * 4);   // lean into the flight
+    const bob = flying ? 0.045 * Math.sin(state.t * 2.1) : 0.008 * Math.sin(state.t * 2.2);
+    body.setLocalPosition(0, hop + bob + state.mouth * 0.008, 0);
+    body.setLocalEulerAngles((flying ? -state.lean : 0) + (state.speaking ? 3 * Math.sin(state.t * 1.7) : 0), 0, (flying ? 4 : state.speaking ? 3 : 1.5) * Math.sin(state.t * 1.3));
+    for (const j of jets) { const f = 0.85 + 0.25 * Math.sin(state.t * 23 + j.getLocalPosition().x * 40) + state.lean / 60; j.setLocalScale(j.getLocalScale().x, 0.006 * f, j.getLocalScale().z); }
     // face
     const blink = (state.t % 3.6) < 0.13;
     drawFace(state.mouth, blink);
@@ -363,11 +385,14 @@ export function createGuide({ app, camera, layer, floorWorldY, worldScale, butto
     bubble.setLocalScale(1.1 / (mini() ? 0.6 : 1), 1, 1.1 * BH / BW / (mini() ? 0.6 : 1));
   }
 
-  button.addEventListener('click', () => setOn(!state.on));
+  button?.addEventListener('click', () => setOn(!state.on));
   subtitle.querySelector('button')?.addEventListener('click', () => { if (state.speaking) stop(); });
 
+  // iPhone: call inside a tap so Zero may talk later
+  function unlock() { if (synth) synth.speak(new SpeechSynthesisUtterance('')); }
+
   return {
-    setOn, onStop, update, say, stop,
+    setOn, onStop, update, say, stop, unlock,
     get on() { return state.on; },
     get speaking() { return state.speaking; },
     root, state
