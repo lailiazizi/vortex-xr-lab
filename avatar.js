@@ -225,10 +225,12 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     if (!synth) return;
     const want = (state.script?.voice?.lang || 'en-GB').toLowerCase();
     const en = synth.getVoices().filter((v) => v.lang?.toLowerCase().startsWith('en'));
-    const nice = /samantha|daniel|serena|karen|google uk english|google us english|natural|neural|aria|jenny|libby|sonia/i;
-    state.voice = en.find((v) => v.lang.toLowerCase() === want && nice.test(v.name))
-      || en.find((v) => v.lang.toLowerCase() === want)
-      || en.find((v) => nice.test(v.name)) || en[0] || null;
+    // brighter, younger-sounding voices first (iPhone, Mac, Windows, Android / Chrome), then any of the wanted language
+    const bright = ['samantha', 'karen', 'tessa', 'moira', 'kate', 'serena', 'martha', 'aria', 'jenny', 'ana', 'zira',
+      'google uk english female', 'google us english', 'libby', 'sonia', 'maisie'];
+    state.voice = null;
+    for (const n of bright) { state.voice = en.find((v) => v.name.toLowerCase().includes(n)); if (state.voice) break; }
+    state.voice = state.voice || en.find((v) => v.lang.toLowerCase() === want) || en[0] || null;
   }
   if (synth) { pickVoice(); synth.addEventListener?.('voiceschanged', pickVoice); }
 
@@ -262,8 +264,8 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     const u = new SpeechSynthesisUtterance(s);
     if (state.voice) u.voice = state.voice;
     u.lang = state.voice?.lang || state.script?.voice?.lang || 'en-GB';
-    u.rate = state.script?.voice?.rate || 1;
-    u.pitch = state.script?.voice?.pitch || 1.15;
+    u.rate = state.script?.voice?.rate || 1.08;
+    u.pitch = state.script?.voice?.pitch || 1.6;   // high and bright: a small robot
     u.onboundary = () => { state.pulse = 1; };
     const started = performance.now();
     u.onend = () => {
@@ -277,12 +279,49 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     };
     synth.speak(u);
   }
-  function say(text) {
+  function say(text, sound = 'talk') {
     stop();
     if (!text) return;
     const id = state.sayId;
     state.queue = text.match(/[^.!?]+[.!?]*\s*/g)?.map((s) => s.trim()).filter(Boolean) || [text];
-    setTimeout(() => sayNext(id), 60);
+    const wait = chirp(sound);   // a little robot chirp, then the words
+    state.pulse = 1;
+    setTimeout(() => sayNext(id), 60 + wait);
+  }
+
+  // ---- robot chirps (tiny synth blips, Web Audio) ----
+  let audio = null;
+  function audioUnlock() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+    } catch (e) { audio = null; }
+  }
+  const CHIRPS = {   // [start Hz, end Hz, ms] notes
+    hello: [[700, 1400, 90], [1100, 1700, 90], [1500, 2400, 140]],
+    talk: [[1050, 1600, 70], [1400, 1100, 90]],
+    bye: [[1600, 900, 120], [1000, 600, 160]]
+  };
+  function chirp(kind) {
+    const notes = CHIRPS[kind];
+    if (!notes || !audio || state.script?.voice?.chirps === false) return 0;
+    let t = audio.currentTime + 0.02;
+    const out = audio.createGain(); out.gain.value = 0.11;
+    const lp = audio.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+    out.connect(lp).connect(audio.destination);
+    for (const [f0, f1, ms] of notes) {
+      const d = ms / 1000, o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + d);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(1, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(g).connect(out);
+      o.start(t); o.stop(t + d + 0.02);
+      t += d + 0.03;
+    }
+    return notes.reduce((s, n) => s + n[2] + 30, 0);
   }
   function lineFor(stopInfo) {
     const s = state.script;
@@ -302,7 +341,8 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     button?.setAttribute('aria-pressed', on);
     document.body.classList.toggle('guide-on', on);
     for (const b of document.querySelectorAll('[data-ar="zero"]')) b.classList.toggle('active', on);
-    if (!on) { stop(); root.enabled = false; return; }
+    if (!on) { stop(); chirp('bye'); root.enabled = false; return; }
+    audioUnlock();
     // speech must start inside a tap on iPhone: start an (empty) utterance right away
     if (synth) synth.speak(new SpeechSynthesisUtterance(''));
     await loadScript();
@@ -311,7 +351,7 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     state.target = homeSpot ? homeSpot() : spotInView();
     root.setPosition(appearFrom ? appearFrom() : state.target);
     state.hop = 1.2;
-    say(state.script[introKey] || state.script.intro || `Hi! I'm ${NAME}, the AI companion of the Vortex XR Lab.`);
+    say(state.script[introKey] || state.script.intro || `Hi! I'm ${NAME}, the AI companion of the Vortex XR Lab.`, 'hello');
   }
   function onStop(stopInfo) {
     if (!state.on) return;
@@ -389,7 +429,7 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
   subtitle.querySelector('button')?.addEventListener('click', () => { if (state.speaking) stop(); });
 
   // iPhone: call inside a tap so Zero may talk later
-  function unlock() { if (synth) synth.speak(new SpeechSynthesisUtterance('')); }
+  function unlock() { if (synth) synth.speak(new SpeechSynthesisUtterance('')); audioUnlock(); }
 
   return {
     setOn, onStop, update, say, stop, unlock,

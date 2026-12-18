@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { createGuide } from './avatar.js?v=7';
+import { createGuide } from './avatar.js?v=8';
 
 // ---------------------------------------------------------------------------
 // Door portal (8th Wall): the phone recognises the artwork on the Vortex XR Lab door and
@@ -300,7 +300,7 @@ const zero = CFG.zero ? createGuide({
   flying: true, introKey: 'door',
   homeSpot: () => CFG.wallMode ? inDoor(0.4, ZERO_Y, 0.3) : inDoor(0, ZERO_Y, 0.5),   // in front of the door, a little to the right
   appearFrom: () => inDoor(0, ZERO_Y, -3),
-  button: $('zero-btn'), subtitle: $('guide-sub'), scriptUrl: 'avatar/script.json?v=3'
+  button: $('zero-btn'), subtitle: $('guide-sub'), scriptUrl: 'avatar/script.json?v=4'
 }) : null;
 let zeroCalled = false;
 function updateZero(dt) {
