@@ -1,6 +1,6 @@
 {
   "_note": "DRAFT placeholder script for Zero, the lab's AI companion. Replace the text with the lab's own facts. 'stops' are numbered like the tour stops (1 = first stop).",
-  "voice": { "lang": "en-GB", "rate": 1.08, "pitch": 1.6, "chirps": true },
+  "voice": { "lang": "en-GB", "rate": 1.15, "pitch": 2, "chirps": true },
   "intro": "Hi! I'm Zero, the AI companion of the Vortex XR Lab. In this lab, we bring extended reality and artificial intelligence into teaching and learning. Press next, or start the walkthrough, and I'll show you around.",
   "door": "Hi! I'm Zero, the AI companion of the Vortex XR Lab. Welcome! Behind this wall, we bring extended reality and artificial intelligence into teaching and learning. Walk along the wall and take a look inside, or come in and see it for real.",
   "stops": {

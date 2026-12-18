@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { createGuide } from './avatar.js?v=8';
+import { createGuide } from './avatar.js?v=9';
 
 let guide = null;   // Zero, the lab's AI companion (created once the tour is loaded)
 
@@ -1061,7 +1061,7 @@ async function main() {
     floorWorldY: () => (app.xr.active && app.xr.type === pc.XRTYPE_AR && !ar.placed) ? camera.getPosition().y - 1.2 : holder.getWorldTransform().transformPoint(new pc.Vec3(0, CONFIG.floorY, 0)).y,
     worldScale: () => content.getLocalScale().x,
     onNext: () => { goToStop(activeStop + 1); walkthrough.t = 0; },
-    button: $('guide-btn'), subtitle: $('guide-sub'), scriptUrl: 'avatar/script.json?v=4'
+    button: $('guide-btn'), subtitle: $('guide-sub'), scriptUrl: 'avatar/script.json?v=5'
   });
   $('guide-btn').hidden = false;
 

@@ -264,8 +264,8 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     const u = new SpeechSynthesisUtterance(s);
     if (state.voice) u.voice = state.voice;
     u.lang = state.voice?.lang || state.script?.voice?.lang || 'en-GB';
-    u.rate = state.script?.voice?.rate || 1.08;
-    u.pitch = state.script?.voice?.pitch || 1.6;   // high and bright: a small robot
+    u.rate = state.script?.voice?.rate || 1.15;
+    u.pitch = state.script?.voice?.pitch || 2;   // as high as speech goes (0–2): a small, childlike robot
     u.onboundary = () => { state.pulse = 1; };
     const started = performance.now();
     u.onend = () => {
@@ -298,16 +298,16 @@ export function createGuide({ app, camera, layer, floorWorldY = () => 0, worldSc
     } catch (e) { audio = null; }
   }
   const CHIRPS = {   // [start Hz, end Hz, ms] notes
-    hello: [[700, 1400, 90], [1100, 1700, 90], [1500, 2400, 140]],
-    talk: [[1050, 1600, 70], [1400, 1100, 90]],
-    bye: [[1600, 900, 120], [1000, 600, 160]]
+    hello: [[1200, 2000, 70], [1600, 2600, 70], [2000, 3300, 110], [2600, 3600, 60]],
+    talk: [[1500, 2300, 55], [2000, 1700, 55], [1800, 2600, 70]],
+    bye: [[2200, 1300, 100], [1500, 900, 150]]
   };
   function chirp(kind) {
     const notes = CHIRPS[kind];
     if (!notes || !audio || state.script?.voice?.chirps === false) return 0;
     let t = audio.currentTime + 0.02;
     const out = audio.createGain(); out.gain.value = 0.11;
-    const lp = audio.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+    const lp = audio.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4500;
     out.connect(lp).connect(audio.destination);
     for (const [f0, f1, ms] of notes) {
       const d = ms / 1000, o = audio.createOscillator(), g = audio.createGain();
