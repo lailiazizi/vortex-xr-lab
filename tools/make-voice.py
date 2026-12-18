@@ -34,7 +34,7 @@ SCRIPT = ROOT / 'avatar' / 'script.json'
 OUT = ROOT / 'avatar' / 'voice'
 SR = 24000
 
-DEFAULTS = dict(voice='af_heart', shift=1.35, speed=1.08, robot=0.25)
+DEFAULTS = dict(voice='af_bella', shift=1.35, speed=1.08, robot=0.25)
 
 
 def sentences(text):
